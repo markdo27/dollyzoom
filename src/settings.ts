@@ -5,13 +5,16 @@ import { PALETTES } from './palette';
 import { SCENE_IDS, type SceneId } from './scenes/ids';
 import { MAX_PUNCH, MAX_ROLL_DEG } from './lens-fx';
 import { sanitizeAdjust, type CameraAdjust } from './camera-adjust';
+import { DANCE_STYLE_IDS, type DanceStyle } from './dance';
 
 export type Motion = 'swing' | 'vertigo' | 'story';
 export const MOTIONS: readonly Motion[] = ['swing', 'vertigo', 'story'];
 
 export interface Settings {
-  /** Beat swing (flat <-> wide) or the slow vertigo push-pull. */
+  /** Beat swing (flat <-> wide), slow vertigo push-pull, or 4-act story. */
   readonly motion: Motion;
+  /** Choreography vibe for the travelling dancer. */
+  readonly danceStyle: DanceStyle;
   /** Beats per vertigo push and pull. */
   readonly vertigoBeats: number;
   /** Zolly: how far the camera turns about its axis during a vertigo cycle, degrees each way. */
@@ -46,7 +49,14 @@ const num = (v: unknown, lo: number, hi: number, fallback: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
 
 /** The street is the scene that reads as a toy town; the others start without it. */
-const TILT_SHIFT_DEFAULTS: Readonly<Record<SceneId, number>> = { street: 0.7, corridor: 0, station: 0, rooftop: 0 };
+const TILT_SHIFT_DEFAULTS: Readonly<Record<SceneId, number>> = {
+  street: 0.7,
+  corridor: 0,
+  station: 0,
+  rooftop: 0,
+  alley: 0,
+  cybercity: 0,
+};
 
 function sanitizeTiltShift(raw: unknown): Record<SceneId, number> {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -62,6 +72,7 @@ function sanitizeHighAngle(raw: unknown): Record<SceneId, boolean> {
 
 export const DEFAULT_SETTINGS: Settings = {
   motion: 'swing',
+  danceStyle: 'cool',
   vertigoBeats: 8,
   rollDeg: 25,
   punch: 0.12,
@@ -91,7 +102,7 @@ function sanitizeCameras(raw: unknown): Record<SceneId, CameraAdjust> {
 
 const ASPECTS: readonly Aspect[] = ['16:9', '9:16', '1:1'];
 const PALETTE_STEPS = [0, 4, 8, 16];
-const RECORD_STEPS = [8, 16, 32, 64];
+const RECORD_STEPS = [8, 16, 32, 64, 128];
 
 const oneOf = <T>(v: unknown, allowed: readonly T[], fallback: T): T =>
   allowed.includes(v as T) ? (v as T) : fallback;
@@ -103,6 +114,7 @@ export function sanitize(raw: unknown): Settings {
   const minFov = num(r.minFov, 0.5, 20, d.minFov);
   return {
     motion: oneOf(r.motion, MOTIONS, d.motion),
+    danceStyle: oneOf(r.danceStyle, DANCE_STYLE_IDS, d.danceStyle),
     vertigoBeats: Math.round(num(r.vertigoBeats, 4, 32, d.vertigoBeats) / 2) * 2,
     rollDeg: Math.round(num(r.rollDeg, 0, MAX_ROLL_DEG, d.rollDeg)),
     punch: Math.round(num(r.punch, 0, MAX_PUNCH, d.punch) * 100) / 100,

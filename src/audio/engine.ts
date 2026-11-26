@@ -1,7 +1,7 @@
 // Web Audio playback for the background music: the built-in loop or a song the user picks.
 // The music position drives the beat clock, so the picture follows what is actually heard.
 import { detectBeats, type BeatGrid } from './beat-detect';
-import { renderLoop } from './synth';
+import { renderTrackStereo } from './synth';
 
 export type MusicKind = 'none' | 'synth' | 'file';
 
@@ -94,10 +94,15 @@ export function createMusicEngine(): MusicEngine {
     startPos = seconds;
   };
 
+  let retempoTimer: ReturnType<typeof setTimeout> | null = null;
+  let synthBpm = 90;
+
   const synthBuffer = (c: AudioContext, bpm: number): AudioBuffer => {
-    const data = renderLoop(bpm, c.sampleRate);
-    const b = c.createBuffer(1, data.length, c.sampleRate);
-    b.copyToChannel(data, 0);
+    const [left, right] = renderTrackStereo(bpm, c.sampleRate);
+    const b = c.createBuffer(2, left.length, c.sampleRate);
+    b.copyToChannel(left, 0);
+    b.copyToChannel(right, 1);
+    synthBpm = bpm;
     return b;
   };
 
@@ -148,9 +153,17 @@ export function createMusicEngine(): MusicEngine {
     },
     retempo(bpm, atBeat) {
       if (kind !== 'synth' || !ctx) return;
-      const wasPlaying = source !== null;
-      buffer = synthBuffer(ctx, bpm);
-      if (wasPlaying) startAt(ctx, Math.max(0, atBeat) * (60 / bpm));
+      if (retempoTimer) clearTimeout(retempoTimer);
+      // Instant smooth pitch-stretch while dragging, then clean re-render once settled.
+      if (source && synthBpm > 0) source.playbackRate.value = bpm / synthBpm;
+      const c = ctx;
+      retempoTimer = setTimeout(() => {
+        retempoTimer = null;
+        if (kind !== 'synth') return;
+        const wasPlaying = source !== null;
+        buffer = synthBuffer(c, bpm);
+        if (wasPlaying) startAt(c, Math.max(0, atBeat) * (60 / bpm));
+      }, 140);
     },
     setSongGrid(grid) {
       if (kind === 'file') offset = grid.offset;

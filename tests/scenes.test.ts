@@ -52,6 +52,8 @@ describe('street high angle', () => {
   test('open-air scenes offer the high angle, indoor scenes do not', () => {
     expect(def.highAngle).toBeDefined();
     expect(SCENES.rooftop.highAngle).toBeDefined();
+    expect(SCENES.alley.highAngle).toBeDefined();
+    expect(SCENES.cybercity.highAngle).toBeDefined();
     expect(SCENES.corridor.highAngle).toBeUndefined();
     expect(SCENES.station.highAngle).toBeUndefined();
   });

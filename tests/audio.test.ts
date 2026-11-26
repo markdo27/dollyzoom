@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { LOOP_BEATS, renderLoop } from '../src/audio/synth';
+import { LOOP_BEATS, TRACK_SECTIONS, renderLoop, renderTrackStereo, sectionAt } from '../src/audio/synth';
 import { detectBeats } from '../src/audio/beat-detect';
 
 const SR = 22050;
@@ -13,13 +13,38 @@ function song(bpm: number, seconds: number, lead = 0): Float32Array {
   return out;
 }
 
-describe('built-in loop', () => {
-  test('is exactly LOOP_BEATS beats long and peaks safely', () => {
-    const data = renderLoop(120, SR);
-    expect(data.length).toBe(Math.round(LOOP_BEATS * 0.5 * SR));
+describe('built-in full-structure track', () => {
+  test('is 128 beats long with 6 musical sections, stereo width, and safe peak', () => {
+    expect(LOOP_BEATS).toBe(128);
+    expect(TRACK_SECTIONS.length).toBe(6);
+    expect(sectionAt(0).name).toBe('Intro');
+    expect(sectionAt(24).name).toBe('Verse');
+    expect(sectionAt(52).name).toBe('Build-up');
+    expect(sectionAt(72).name).toBe('Drop');
+    expect(sectionAt(100).name).toBe('Breakdown');
+    expect(sectionAt(120).name).toBe('Finale & Outro');
+
+    const [l, r] = renderTrackStereo(120, SR);
+    expect(l.length).toBe(Math.round(LOOP_BEATS * 0.5 * SR));
+    expect(r.length).toBe(l.length);
     let peak = 0;
-    for (const v of data) peak = Math.max(peak, Math.abs(v));
+    let stereoDiff = 0;
+    for (let i = 0; i < l.length; i++) {
+      peak = Math.max(peak, Math.abs(l[i]), Math.abs(r[i]));
+      stereoDiff += Math.abs(l[i] - r[i]);
+    }
     expect(peak).toBeCloseTo(0.8, 3);
+    expect(stereoDiff / l.length).toBeGreaterThan(0.005);
+
+    // Drop (beats 64..96) has higher RMS energy than Intro (beats 0..16).
+    const rms = (fromBeat: number, toBeat: number) => {
+      const a = Math.round(fromBeat * 0.5 * SR);
+      const b = Math.round(toBeat * 0.5 * SR);
+      let s = 0;
+      for (let i = a; i < b; i++) s += l[i] * l[i];
+      return Math.sqrt(s / (b - a));
+    };
+    expect(rms(64, 96)).toBeGreaterThan(rms(0, 16) * 1.15);
   });
 });
 

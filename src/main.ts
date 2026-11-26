@@ -11,7 +11,8 @@ import { noirEchoAt, punchAt, rollAt, zoomFrustum } from './lens-fx';
 import { NEUTRAL_ADJUST, adjustFraming, blendFraming, highAngleView, vertigoFraming, type CameraAdjust } from './camera-adjust';
 import { attachCameraControls, type DragMode } from './camera-controls';
 import { createMusicEngine, type MusicKind } from './audio/engine';
-import { travelAt } from './dance';
+import { LOOP_BEATS, sectionAt } from './audio/synth';
+import { DANCE_STYLES, travelAt, type DanceStyle } from './dance';
 import { routePoint } from './route';
 import { performerAt } from './performer';
 import { ACT_TITLES, storyAt } from './story';
@@ -35,6 +36,7 @@ const manualWrap = $('manualWrap');
 const manual = $<HTMLInputElement>('manual');
 const musicSelect = $<HTMLSelectElement>('music');
 const musicFile = $<HTMLInputElement>('musicFile');
+const synthSectionEl = $('synthSection');
 
 const ROMAN = ['I / IV', 'II / IV', 'III / IV', 'IV / IV'] as const;
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -56,6 +58,7 @@ let lastFrame = performance.now();
 let lastBeat = -1;
 let lastMix = 0;
 let lastAct = -1;
+let lastSection = '';
 let lastHalfHeight = 5;
 let taps: number[] = [];
 let dragMode: DragMode = 'move';
@@ -79,8 +82,8 @@ const swingView = () => {
 };
 
 /** Smooth (unpulsed) point along the dancer's route that the camera tracks like a Steadicam. */
-function trackedSubject(def: SceneDef, b: number): readonly [number, number, number] {
-  const pt = routePoint(def.route, travelAt(b, false));
+function trackedSubject(def: SceneDef, b: number, style: DanceStyle): readonly [number, number, number] {
+  const pt = routePoint(def.route, travelAt(b, false, style));
   return [pt.x, def.vertigo.subject[1], pt.z];
 }
 
@@ -157,7 +160,7 @@ async function chooseMusic(kind: MusicKind): Promise<void> {
   } else {
     await music.useSynth(settings.bpm);
     if (playing) await playMusicAt(beats);
-    setStatus(`Trống điện tử theo ${settings.bpm} BPM.`);
+    setStatus(`Nhạc synthwave 128 nhịp theo ${settings.bpm} BPM.`);
   }
   syncControls();
 }
@@ -234,11 +237,12 @@ function renderAt(b: number): void {
   const setBeats = settings.stopMotion && mini > 0 ? stepBeats(b, settings.bpm, STOP_MOTION_FPS) : b;
 
   // Lead dancer travels the route in every mode; in Story mode a shadow partner hunts and joins a duet.
-  const leadP = performerAt(setBeats, def.route, 0);
-  const followerP = story ? performerAt(Math.max(0, setBeats - story.lag), def.route, def.followerLane) : null;
+  const style = settings.danceStyle;
+  const leadP = performerAt(setBeats, def.route, 0, style);
+  const followerP = story ? performerAt(Math.max(0, setBeats - story.lag), def.route, def.followerLane, style) : null;
 
   const wideF = adjustFraming(swView.framing, adj);
-  const track = trackedSubject(def, b);
+  const track = trackedSubject(def, b, style);
   let f = wideF;
   let minFov = settings.minFov;
   let maxFov = settings.maxFov;
@@ -320,6 +324,20 @@ function renderAt(b: number): void {
   } else if (lastAct !== -1) {
     lastAct = -1;
     actCard.classList.add('hidden');
+  }
+
+  // Update the built-in track structure indicator when synth is selected.
+  if (musicChoice === 'synth') {
+    const sec = sectionAt(b);
+    const bar = Math.floor((((b % LOOP_BEATS) + LOOP_BEATS) % LOOP_BEATS) / 4) + 1;
+    const text = `Đoạn: ${sec.name} (ô nhịp ${bar}/32)`;
+    if (text !== lastSection) {
+      lastSection = text;
+      synthSectionEl.textContent = text;
+    }
+  } else if (lastSection !== '') {
+    lastSection = '';
+    synthSectionEl.textContent = '';
   }
 
   const wholeBeat = Math.floor(Math.max(0, b));
@@ -470,6 +488,7 @@ function syncControls(): void {
   train.closest('label')?.classList.toggle('hidden', !def.mover);
   $('moverLabel').textContent = def.mover?.label ?? '';
   $<HTMLSelectElement>('scene').value = s.scene;
+  $<HTMLSelectElement>('danceStyle').value = s.danceStyle;
   $<HTMLSelectElement>('palette').value = String(s.palette);
   const every = $<HTMLSelectElement>('paletteEvery');
   every.value = String(s.paletteEvery);
@@ -557,6 +576,7 @@ function bind(): void {
   const palette = $<HTMLSelectElement>('palette');
   palette.replaceChildren(...PALETTES.map((p, i) => new Option(p.name, String(i))));
   $<HTMLSelectElement>('scene').replaceChildren(...SCENE_IDS.map((id) => new Option(SCENES[id].name, id)));
+  $<HTMLSelectElement>('danceStyle').replaceChildren(...DANCE_STYLES.map((st) => new Option(st.name, st.id)));
   const onRange = (id: string, key: keyof Settings): void => {
     $<HTMLInputElement>(id).addEventListener('input', (e) => update({ [key]: Number((e.target as HTMLInputElement).value) }));
   };
@@ -582,6 +602,9 @@ function bind(): void {
     update({ stopMotion: (e.target as HTMLInputElement).checked }),
   );
   $<HTMLSelectElement>('scene').addEventListener('change', (e) => update({ scene: (e.target as HTMLSelectElement).value as SceneId }));
+  $<HTMLSelectElement>('danceStyle').addEventListener('change', (e) =>
+    update({ danceStyle: (e.target as HTMLSelectElement).value as DanceStyle }),
+  );
   palette.addEventListener('change', () => update({ palette: Number(palette.value) }));
   $<HTMLSelectElement>('paletteEvery').addEventListener('change', (e) => update({ paletteEvery: Number((e.target as HTMLSelectElement).value) }));
   $<HTMLSelectElement>('aspect').addEventListener('change', (e) => update({ aspect: (e.target as HTMLSelectElement).value as Aspect }));

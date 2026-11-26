@@ -1,7 +1,7 @@
 // Where a dancing figure is at a beat: place on its route, facing, dance pose and where each foot
 // stands, plus the leg solver that reaches those feet. Pure numbers; src/scenes/person.ts applies
 // them to the rig and src/scene.ts puts the figure in the set.
-import { danceAt, faceAnchorAt, faceAt, stepAt, travelAt, turnAt, type DancePose } from './dance';
+import { danceAt, faceAnchorAt, faceAt, stepAt, travelAt, turnAt, type DancePose, type DanceStyle } from './dance';
 import { laneOffset, lerpAngle, routePoint, type Route } from './route';
 
 /** Half the distance between the hip joints, metres. */
@@ -38,11 +38,11 @@ export interface Performer {
  * Which way the figure faces: along its route, spinning in the hop move, and turned to the audience
  * for the sway move. The turn's direction is fixed at one beat per turn, so a corner cannot flip it.
  */
-function facing(b: number, route: Route, heading: number): number {
-  const along = heading + turnAt(b);
-  const face = faceAt(b);
+function facing(b: number, route: Route, heading: number, style: DanceStyle): number {
+  const along = heading + turnAt(b, style);
+  const face = faceAt(b, style);
   if (face <= 0) return along;
-  const anchor = routePoint(route, travelAt(faceAnchorAt(b))).heading;
+  const anchor = routePoint(route, travelAt(faceAnchorAt(b), true, style)).heading;
   const front = lerpAngle(anchor, 0, 1);
   return lerpAngle(anchor, along, 1) * (1 - face) + front * face;
 }
@@ -51,13 +51,13 @@ function facing(b: number, route: Route, heading: number): number {
  * The figure at a beat. Its route position follows the dance's travel, so one foot stays planted
  * while the other swings through; `lane` sets it to one side of the route (metres to the left).
  */
-export function performerAt(beats: number, route: Route, lane = 0): Performer {
+export function performerAt(beats: number, route: Route, lane = 0, style: DanceStyle = 'cool'): Performer {
   const b = Number.isFinite(beats) ? Math.max(0, beats) : 0;
-  const pose = danceAt(b);
-  const at = routePoint(route, travelAt(b));
+  const pose = danceAt(b, style);
+  const at = routePoint(route, travelAt(b, true, style));
   const spot = laneOffset(at, lane);
-  const yaw = facing(b, route, at.heading);
-  const u = stepAt(b);
+  const yaw = facing(b, route, at.heading, style);
+  const u = stepAt(b, style);
   const half = pose.stride / 2;
   const leftPlanted = Math.floor(b) % 2 === 0;
   // Along the direction of travel: the planted foot slides back under the body, the other swings past.

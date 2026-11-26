@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  DANCE_STYLE_IDS,
   IDLE_POSE,
   MOVE_BEATS,
   ROUTINE_BEATS,
@@ -7,6 +8,7 @@ import {
   danceAt,
   faceAnchorAt,
   faceAt,
+  routineTravel,
   stepAt,
   travelAt,
   turnAt,
@@ -122,5 +124,33 @@ describe('travel, step, spin and audience facing', () => {
     expect(faceAt(2)).toBe(0);
     expect(faceAt(MOVE_BEATS * 2 + 4)).toBeCloseTo(1, 9);
     expect(faceAnchorAt(MOVE_BEATS * 2 + 4.5)).toBe(MOVE_BEATS * 2);
+  });
+});
+
+describe('dance styles (cool, chill, street, upbeat)', () => {
+  test.each(DANCE_STYLE_IDS)('style %s loops cleanly, stays finite and advances monotonically', (style) => {
+    let prev = -1;
+    for (let b = 0; b < ROUTINE_BEATS; b += 0.25) {
+      const p = danceAt(b, style);
+      for (const v of values(p)) expect(Number.isFinite(v)).toBe(true);
+      const d = travelAt(b, true, style);
+      expect(d).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = d;
+    }
+    expect(travelAt(ROUTINE_BEATS, false, style)).toBeCloseTo(routineTravel(style), 9);
+    const a = values(danceAt(3.5, style));
+    values(danceAt(3.5 + ROUTINE_BEATS, style)).forEach((v, i) => expect(v).toBeCloseTo(a[i], 9));
+  });
+
+  test('cool, chill and street styles keep feet grounded (zero happy hop) while grooving on the beat', () => {
+    for (const style of ['cool', 'chill', 'street'] as const) {
+      for (let b = 0; b < ROUTINE_BEATS; b += 0.25) {
+        expect(danceAt(b, style).hop).toBe(0);
+      }
+      // Still pulses downward on beat 2 compared to mid-beat 2.5.
+      expect(danceAt(2, style).drop).toBeGreaterThan(danceAt(2.5, style).drop);
+    }
+    // Chill covers less ground per routine than energetic upbeat.
+    expect(routineTravel('chill')).toBeLessThan(routineTravel('upbeat'));
   });
 });

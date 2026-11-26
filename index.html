@@ -44,10 +44,11 @@
           <label class="field">Nguồn nhạc
             <select id="music">
               <option value="none">Tắt nhạc</option>
-              <option value="synth">Trống điện tử có sẵn</option>
+              <option value="synth">Nhạc synthwave có sẵn (128 nhịp)</option>
               <option value="file">Bài của bạn...</option>
             </select>
           </label>
+          <p id="synthSection" class="hint"></p>
           <input id="musicFile" type="file" accept="audio/*" hidden />
           <div id="songWrap" class="song hidden">
             <p id="songInfo" class="hint"></p>
@@ -73,6 +74,9 @@
             <button id="modeStory" type="button" aria-pressed="false">Câu chuyện</button>
           </div>
           <p id="modeHint" class="hint"></p>
+          <label class="field">Kiểu nhảy của vũ công
+            <select id="danceStyle"></select>
+          </label>
           <div id="vertigoWrap">
             <label class="field">Một vòng vertigo <output id="vertigoBeatsOut"></output>
               <input id="vertigoBeats" type="range" min="4" max="32" step="2" />
@@ -179,6 +183,7 @@
               <option value="16">16 nhịp</option>
               <option value="32">32 nhịp</option>
               <option value="64">64 nhịp (4 hồi)</option>
+              <option value="128">128 nhịp (trọn bài)</option>
             </select>
           </label>
           <button id="record" type="button" class="wide">Ghi video từ nhịp 1</button>
