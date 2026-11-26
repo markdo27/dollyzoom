@@ -12,6 +12,10 @@
       <section id="stage" class="stage">
         <div id="viewport" class="viewport">
           <canvas id="canvas"></canvas>
+          <div id="actCard" class="act-card hidden" aria-live="polite">
+            <span id="actNum" class="act-num">I / IV</span>
+            <span id="actTitle" class="act-title"></span>
+          </div>
           <div id="beat" class="beat" aria-hidden="true"></div>
         </div>
       </section>
@@ -63,9 +67,10 @@
 
         <fieldset>
           <legend>Kiểu chuyển động</legend>
-          <div class="seg" role="group" aria-label="Kiểu chuyển động">
+          <div class="seg three" role="group" aria-label="Kiểu chuyển động">
             <button id="modeSwing" type="button" aria-pressed="true">Nhảy theo nhịp</button>
             <button id="modeVertigo" type="button" aria-pressed="false">Vertigo</button>
+            <button id="modeStory" type="button" aria-pressed="false">Câu chuyện</button>
           </div>
           <p id="modeHint" class="hint"></p>
           <div id="vertigoWrap">
@@ -173,6 +178,7 @@
               <option value="8">8 nhịp</option>
               <option value="16">16 nhịp</option>
               <option value="32">32 nhịp</option>
+              <option value="64">64 nhịp (4 hồi)</option>
             </select>
           </label>
           <button id="record" type="button" class="wide">Ghi video từ nhịp 1</button>

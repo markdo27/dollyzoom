@@ -53,9 +53,24 @@ export const isNeutral = (a: CameraAdjust): boolean =>
   (Object.keys(NEUTRAL_ADJUST) as (keyof CameraAdjust)[]).every((k) => a[k] === NEUTRAL_ADJUST[k]);
 
 /** Window for the vertigo shot: centred on a standing person, chest height, user moves applied. */
-export function vertigoFraming(subject: readonly [number, number, number], aspect: number, a: CameraAdjust): SceneFraming {
-  const halfHeight = aspect >= 1 ? 1.7 : 2.3;
+export function vertigoFraming(
+  subject: readonly [number, number, number],
+  aspect: number,
+  a: CameraAdjust,
+  widen = 1,
+): SceneFraming {
+  const halfHeight = (aspect >= 1 ? 1.7 : 2.3) * widen;
   return adjustFraming({ halfHeight, centre: [subject[0], subject[1] + 1.05, subject[2]] }, a);
+}
+
+/** Smoothly blends two framings (used by Story mode moving between full set and close dancer). */
+export function blendFraming(a: SceneFraming, b: SceneFraming, t: number): SceneFraming {
+  const k = Math.min(1, Math.max(0, t));
+  const lerp = (x: number, y: number): number => x + (y - x) * k;
+  return {
+    halfHeight: lerp(a.halfHeight, b.halfHeight),
+    centre: [lerp(a.centre[0], b.centre[0]), lerp(a.centre[1], b.centre[1]), lerp(a.centre[2], b.centre[2])],
+  };
 }
 
 /** How much of each shot's own height survives in the high view, so the beats still differ a little. */

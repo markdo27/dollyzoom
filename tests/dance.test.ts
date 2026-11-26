@@ -1,5 +1,17 @@
 import { describe, expect, test } from 'vitest';
-import { IDLE_POSE, MOVE_BEATS, ROUTINE_BEATS, danceAt, legAngles, type DancePose } from '../src/dance';
+import {
+  IDLE_POSE,
+  MOVE_BEATS,
+  ROUTINE_BEATS,
+  ROUTINE_TRAVEL,
+  danceAt,
+  faceAnchorAt,
+  faceAt,
+  stepAt,
+  travelAt,
+  turnAt,
+  type DancePose,
+} from '../src/dance';
 
 const values = (p: DancePose): number[] => [
   p.drop,
@@ -8,6 +20,7 @@ const values = (p: DancePose): number[] => [
   p.lean,
   p.twist,
   p.nod,
+  p.stride,
   p.left.swing,
   p.left.lift,
   p.left.elbow,
@@ -79,29 +92,35 @@ describe('danceAt', () => {
   });
 });
 
-describe('legAngles', () => {
-  const leg = 0.78;
+describe('travel, step, spin and audience facing', () => {
+  test('travelAt advances monotonically and adds ROUTINE_TRAVEL per routine', () => {
+    let prev = -1;
+    for (let b = 0; b <= ROUTINE_BEATS * 2; b += 0.1) {
+      const d = travelAt(b, true);
+      expect(d).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = d;
+    }
+    expect(travelAt(ROUTINE_BEATS, false)).toBeCloseTo(ROUTINE_TRAVEL, 9);
+    expect(travelAt(ROUTINE_BEATS + 5.2, true) - travelAt(5.2, true)).toBeCloseTo(ROUTINE_TRAVEL, 9);
+  });
 
-  test('keeps the ankle under its standing spot', () => {
-    for (const [drop, sway] of [
-      [0, 0],
-      [0.08, 0],
-      [0.05, 0.11],
-      [0.09, -0.11],
-    ]) {
-      const a = legAngles(drop, sway, leg);
-      const reach = leg * Math.cos(a.knee);
-      expect(sway + reach * Math.sin(a.side)).toBeCloseTo(0, 9);
-      expect(a.hipAboveAnkle).toBeCloseTo(reach * Math.cos(a.side), 9);
+  test('stepAt spans 0..1 on every beat', () => {
+    for (let beat = 0; beat < ROUTINE_BEATS; beat++) {
+      expect(stepAt(beat)).toBeCloseTo(0, 9);
+      expect(stepAt(beat + 0.5)).toBeCloseTo(0.5, 6);
+      expect(stepAt(beat + 0.999)).toBeGreaterThan(0.99);
     }
   });
 
-  test('sinks the hips by the asked drop when not swaying', () => {
-    expect(leg - legAngles(0.08, 0, leg).hipAboveAnkle).toBeCloseTo(0.08, 9);
-    expect(legAngles(0, 0, leg).knee).toBe(0);
+  test('turnAt makes one full spin across the hop move and stays 0 elsewhere', () => {
+    expect(turnAt(4)).toBe(0);
+    expect(turnAt(MOVE_BEATS * 3 + 0.2)).toBe(0);
+    expect(turnAt(MOVE_BEATS * 3 + 7.999)).toBeCloseTo(Math.PI * 2, 2);
   });
 
-  test('caps the knee bend', () => {
-    expect(legAngles(5, 0, leg).hipAboveAnkle).toBeGreaterThan(leg * 0.6);
+  test('faceAt turns toward the audience only during the sway move and anchors cleanly', () => {
+    expect(faceAt(2)).toBe(0);
+    expect(faceAt(MOVE_BEATS * 2 + 4)).toBeCloseTo(1, 9);
+    expect(faceAnchorAt(MOVE_BEATS * 2 + 4.5)).toBe(MOVE_BEATS * 2);
   });
 });

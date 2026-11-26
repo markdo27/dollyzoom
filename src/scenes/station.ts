@@ -2,7 +2,7 @@
 // a track on the right and a train waiting down the tunnel. Units are metres; the station runs
 // from z = 0 (nearest the camera) to z = -LENGTH.
 import { PartBuilder, type BuiltPart } from '../builder';
-import type { SceneDef } from './types';
+import type { LightBeam, SceneDef } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
 
@@ -96,7 +96,9 @@ function pillars(p: PartBuilder): void {
       p.line([b + 0.002, FLOOR, zz], [b + 0.002, CEIL, zz]);
     }
     p.box('sign', [b, b + 0.03, 1.6, 2.2, z - 0.15, z - 0.65]);
-    p.box('accent', [b + 0.03, b + 0.04, 1.8, 1.9, z - 0.2, z - 0.6], false);
+    p.box('signal', [b + 0.03, b + 0.04, 1.8, 1.92, z - 0.2, z - 0.6], false);
+    // Emergency call box mounted low on the platform face.
+    p.box('signal', [b, b + 0.05, 1.05, 1.35, z - 0.3, z - 0.5], false);
   }
 }
 
@@ -112,6 +114,7 @@ function ceiling(p: PartBuilder): void {
 function hangingSign(p: PartBuilder, z = -4.6): void {
   p.box('sign', [-1.9, 1.3, 3.05, 3.5, z, z - 0.12]);
   p.box('yellow', [-0.1, 1.2, 3.1, 3.45, z + 0.01, z], false);
+  p.box('signal', [-1.75, -1.25, 3.14, 3.42, z + 0.01, z], false);
   p.box('dark', [-1.7, 1.1, 2.65, 3.0, z - 0.02, z - 0.1]);
   for (const x of [-1.6, 1.0]) p.line([x, 3.5, z - 0.06], [x, CEIL - 0.3, z - 0.06]);
 }
@@ -218,6 +221,17 @@ function buildTrain(): BuiltPart {
 }
 
 
+const STATION_LIGHTS: readonly LightBeam[] = [
+  { x: -0.32, y: CEIL - 0.34, z: -6.75, width: 2.6, height: CEIL - 0.34 },
+  { x: -0.32, y: CEIL - 0.34, z: -14.75, width: 2.6, height: CEIL - 0.34 },
+  { x: -0.32, y: CEIL - 0.34, z: -22.75, width: 2.6, height: CEIL - 0.34 },
+  { x: -0.32, y: CEIL - 0.34, z: -30.75, width: 2.6, height: CEIL - 0.34 },
+  { x: -3.12, y: CEIL - 0.34, z: -10.75, width: 2.4, height: CEIL - 0.34 },
+  { x: -3.12, y: CEIL - 0.34, z: -26.75, width: 2.4, height: CEIL - 0.34 },
+  { x: 2.68, y: CEIL - 0.34, z: -18.75, width: 3.0, height: CEIL - TRACK, tilt: -0.1 },
+  { x: -1.5, y: 3.25, z: -4.66, width: 1.8, height: 3.25, signal: true },
+];
+
 export const station: SceneDef = {
   id: 'station',
   name: 'Ga tàu điện ngầm',
@@ -229,7 +243,16 @@ export const station: SceneDef = {
     '1:1': { halfHeight: 4.0, centre: [0.2, 1.5, 0] },
   },
   shots: REFERENCE_SHOTS,
-  vertigo: { subject: [-0.75, FLOOR, -10] },
+  vertigo: { subject: [-0.8, FLOOR, -10] },
+  // Loops cleanly down the inner aisle (-0.8) and edge aisle (1.1), crossing between pillar bays at -5.8 and -37.5.
+  route: [
+    [-0.8, -5.8],
+    [-0.8, -37.5],
+    [1.1, -37.5],
+    [1.1, -5.8],
+  ],
+  followerLane: -0.25,
+  lights: STATION_LIGHTS,
   mover: {
     label: 'Tàu vào ga rồi chạy qua',
     build: buildTrain,

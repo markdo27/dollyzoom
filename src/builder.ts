@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PaletteKey } from './palette';
+import { applyHaze } from './haze';
 
 export type Box = readonly [x0: number, x1: number, y0: number, y1: number, z0: number, z1: number];
 
@@ -52,7 +53,9 @@ export class PartBuilder {
     return [...this.boxes.keys()];
   }
 
-  build(): BuiltPart {
+  /** `haze: false` keeps the part out of the noir depth haze (the far sky, the moon). */
+  build(opts: { readonly haze?: boolean } = {}): BuiltPart {
+    const hazed = opts.haze !== false;
     const group = new THREE.Group();
     const materials = new Map<PaletteKey, THREE.MeshBasicMaterial>();
     for (const [key, geos] of this.boxes) {
@@ -64,12 +67,17 @@ export class PartBuilder {
         polygonOffsetFactor: 1,
         polygonOffsetUnits: 1,
       });
+      if (hazed) {
+        const weight = key === 'light' ? 0.16 : key === 'signal' ? 0.25 : 0.92;
+        applyHaze(mat, weight);
+      }
       materials.set(key, mat);
       group.add(new THREE.Mesh(merged, mat));
     }
     const lineGeo = new THREE.BufferGeometry();
     lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(this.lines, 3));
     const lineMaterial = new THREE.LineBasicMaterial();
+    if (hazed) applyHaze(lineMaterial);
     group.add(new THREE.LineSegments(lineGeo, lineMaterial));
     return { group, materials, lineMaterial };
   }

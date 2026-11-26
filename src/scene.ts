@@ -1,24 +1,21 @@
-// three.js side: renderer, camera, the current scene and its mover, plus colour application.
+// three.js side: renderer, camera, the current scene, its mover, travelling dancers, noir
+// depth haze and atmospheric light beams/rain, plus colour application.
 import * as THREE from 'three';
 import type { CameraPose } from './camera-math';
 import type { ResolvedColors } from './palette';
 import type { BuiltPart } from './builder';
 import type { SceneDef } from './scenes';
 import { buildPerson, type PersonRig } from './scenes/person';
-import { danceAt } from './dance';
+import type { Performer } from './performer';
 import { createPostChain } from './post';
+import { hazeUniforms } from './haze';
+import { createAtmosphere, type Atmosphere } from './atmosphere';
 
-export interface SceneView {
-  readonly canvas: HTMLCanvasElement;
-  setSize(width: number, height: number): void;
-  setScene(def: SceneDef): void;
-  setColors(colors: ResolvedColors): void;
-  /** Nose position of the mover, or null to hide it. */
-  setMoverZ(z: number | null): void;
-  /** Shows the person used by the vertigo shot, dancing to the beat position given. */
-  setSubject(visible: boolean, beats: number): void;
-  render(pose: CameraPose, fx?: LensFrame): void;
-  dispose(): void;
+export interface CastFrame {
+  readonly lead: Performer | null;
+  readonly follower: Performer | null;
+  readonly groundY: number;
+  readonly beats: number;
 }
 
 export interface LensFrame {
@@ -30,9 +27,38 @@ export interface LensFrame {
   readonly noir?: number;
   /** Noir beat ghost brightness (noirEchoAt). */
   readonly echo?: number;
+  /** Preserves vivid crimson signal accents in Noir Red. */
+  readonly selectiveColor?: boolean;
+  /** Aim plane world z, used by the noir depth haze and rain wrap. */
+  readonly aimZ?: number;
+  /** Beat clock for atmospheric light pulses and rain fall. */
+  readonly beats?: number;
+}
+
+export interface SceneView {
+  readonly canvas: HTMLCanvasElement;
+  setSize(width: number, height: number): void;
+  setScene(def: SceneDef): void;
+  setColors(colors: ResolvedColors): void;
+  /** Nose position of the mover, or null to hide it. */
+  setMoverZ(z: number | null): void;
+  /** Places the travelling lead dancer and optional shadow follower. */
+  setCast(cast: CastFrame): void;
+  render(pose: CameraPose, fx?: LensFrame): void;
+  dispose(): void;
 }
 
 const VIEW_AXIS = new THREE.Vector3(0, 0, 1);
+
+function disposeObject(obj: THREE.Object3D): void {
+  obj.traverse((o) => {
+    if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) {
+      o.geometry.dispose();
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach((m) => m.dispose());
+    }
+  });
+}
 
 function disposePart(part: BuiltPart): void {
   part.group.traverse((o) => {
@@ -53,7 +79,10 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
   scene.background = background;
   let parts: BuiltPart[] = [];
   let mover: BuiltPart | null = null;
-  let subject: PersonRig | null = null;
+  let lead: PersonRig | null = null;
+  let follower: PersonRig | null = null;
+  let atmosphere: Atmosphere | null = null;
+  let sceneDepth = 80;
   /** Groups added straight to the scene (rig limbs hang below these). */
   let roots: THREE.Object3D[] = [];
   let lastColors: ResolvedColors | null = null;
@@ -65,15 +94,21 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       part.lineMaterial.color.setHex(c.line, THREE.SRGBColorSpace);
     }
     background.setHex(c.colors.dark, THREE.SRGBColorSpace);
+    hazeUniforms.hazeColor.value.setHex(c.colors.dark, THREE.SRGBColorSpace);
   };
 
   const clear = (): void => {
     for (const r of roots) scene.remove(r);
     for (const part of parts) disposePart(part);
+    if (lead) disposeObject(lead.root);
+    if (follower) disposeObject(follower.root);
+    atmosphere?.dispose();
     roots = [];
     parts = [];
     mover = null;
-    subject = null;
+    lead = null;
+    follower = null;
+    atmosphere = null;
   };
 
   return {
@@ -87,11 +122,15 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       clear();
       const statics = def.build();
       mover = def.mover ? def.mover.build() : null;
-      subject = buildPerson(def.vertigo.subject);
-      subject.root.visible = false;
+      lead = buildPerson('lead');
+      follower = buildPerson('shadow');
+      lead.root.visible = false;
+      follower.root.visible = false;
+      atmosphere = createAtmosphere(def);
+      sceneDepth = Math.max(40, Math.abs(def.bounds[5] - def.bounds[4]));
       const solids = mover ? [statics, mover] : [statics];
-      parts = [...solids, ...subject.parts];
-      roots = [...solids.map((s) => s.group), subject.root];
+      parts = [...solids, ...lead.parts, ...follower.parts];
+      roots = [...solids.map((s) => s.group), lead.root, follower.root, atmosphere.group];
       for (const r of roots) scene.add(r);
       if (lastColors) setColors(lastColors);
     },
@@ -101,10 +140,15 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       mover.group.visible = z !== null;
       if (z !== null) mover.group.position.z = z;
     },
-    setSubject(visible, beats) {
-      if (!subject) return;
-      subject.root.visible = visible;
-      if (visible) subject.pose(danceAt(beats));
+    setCast({ lead: leadP, follower: followerP, groundY, beats }) {
+      if (lead) {
+        lead.root.visible = leadP !== null;
+        if (leadP) lead.apply(leadP, groundY, beats);
+      }
+      if (follower) {
+        follower.root.visible = followerP !== null;
+        if (followerP) follower.apply(followerP, groundY, beats);
+      }
     },
     render(pose, fx = {}) {
       // No rotation: the camera always faces -z; the off-axis frustum does the "tilt".
@@ -116,7 +160,18 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       camera.quaternion.setFromAxisAngle(VIEW_AXIS, fx.roll ?? 0);
       camera.projectionMatrix.makePerspective(f.left, f.right, f.top, f.bottom, pose.near, pose.far);
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-      const look = { tiltShift: fx.tiltShift ?? 0, noir: fx.noir ?? 0, echo: fx.echo ?? 0 };
+
+      const noir = fx.noir ?? 0;
+      const aimZ = fx.aimZ ?? 0;
+      const selectiveColor = fx.selectiveColor === true;
+      // Depth haze: softens far architecture into dark mist behind the aim plane during Noir.
+      hazeUniforms.hazeAmount.value = noir;
+      hazeUniforms.hazeAimZ.value = aimZ;
+      hazeUniforms.hazeNear.value = Math.min(14, sceneDepth * 0.1);
+      hazeUniforms.hazeFar.value = Math.min(125, sceneDepth * 0.78);
+      atmosphere?.update({ noir, selectiveColor, beats: fx.beats ?? 0, aimZ });
+
+      const look = { tiltShift: fx.tiltShift ?? 0, noir, echo: fx.echo ?? 0, selectiveColor };
       // With no look on, the plain path keeps the original antialiased output exactly.
       if (look.tiltShift > 0 || look.noir > 0) post.render(scene, camera, look);
       else renderer.render(scene, camera);

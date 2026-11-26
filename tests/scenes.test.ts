@@ -14,11 +14,16 @@ describe.each(SCENE_IDS)('scene %s', (id) => {
       expect(part.group.children.length).toBeLessThan(30);
     }
   });
-  test('has a framing per aspect, shots and a sane mover trip', () => {
+  test('has a framing per aspect, shots, route, lights and a sane mover trip', () => {
     for (const aspect of ['16:9', '9:16', '1:1'] as const) expect(def.framings[aspect].halfHeight).toBeGreaterThan(0);
     expect(def.shots.length).toBeGreaterThan(0);
+    expect(def.route.length).toBeGreaterThanOrEqual(3);
+    expect(def.lights && def.lights.length).toBeGreaterThan(0);
     const [x0, x1, y0, y1, z0, z1] = def.bounds;
     expect(x0 < x1 && y0 < y1 && z0 < z1).toBe(true);
+    for (const [rx, rz] of def.route) {
+      expect(rx > x0 && rx < x1 && rz > z0 && rz < z1).toBe(true);
+    }
     if (def.mover) {
       expect(def.mover.label.length).toBeGreaterThan(0);
       expect(def.mover.trip.farZ).toBeLessThan(def.mover.trip.stopZ);
@@ -44,8 +49,9 @@ describe('street high angle', () => {
     });
   };
 
-  test('only the street offers it', () => {
+  test('open-air scenes offer the high angle, indoor scenes do not', () => {
     expect(def.highAngle).toBeDefined();
+    expect(SCENES.rooftop.highAngle).toBeDefined();
     expect(SCENES.corridor.highAngle).toBeUndefined();
     expect(SCENES.station.highAngle).toBeUndefined();
   });

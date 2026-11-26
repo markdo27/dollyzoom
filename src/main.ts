@@ -1,16 +1,20 @@
 import './style.css';
 import { cameraPose, type Bounds, type Shot } from './camera-math';
 import { DEFAULTS, OUTPUTS, VERTIGO_FOV, type Aspect } from './config';
-import { NOIR_INDEX, PALETTES, blendPalettes, paletteBlendAt } from './palette';
+import { PALETTES, blendPalettes, isFilm, paletteBlendAt } from './palette';
 import { createSceneView } from './scene';
 import { SCENES, SCENE_IDS, type SceneDef, type SceneId } from './scenes';
 import { beatLength, bpmFromTaps, stepBeats, swingAt, trainZAt, vertigoAt, MAX_BPM, MIN_BPM, STOP_MOTION_FPS } from './timeline';
 import { loadSettings, sanitize, saveSettings, type Motion, type Settings } from './settings';
 import { downloadBlob, startRecording, type Recording } from './recorder';
 import { noirEchoAt, punchAt, rollAt, zoomFrustum } from './lens-fx';
-import { NEUTRAL_ADJUST, adjustFraming, highAngleView, vertigoFraming, type CameraAdjust } from './camera-adjust';
+import { NEUTRAL_ADJUST, adjustFraming, blendFraming, highAngleView, vertigoFraming, type CameraAdjust } from './camera-adjust';
 import { attachCameraControls, type DragMode } from './camera-controls';
 import { createMusicEngine, type MusicKind } from './audio/engine';
+import { travelAt } from './dance';
+import { routePoint } from './route';
+import { performerAt } from './performer';
+import { ACT_TITLES, storyAt } from './story';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -23,11 +27,17 @@ const viewport = $('viewport');
 const stage = $('stage');
 const statusEl = $('status');
 const beatDot = $('beat');
+const actCard = $('actCard');
+const actNum = $('actNum');
+const actTitle = $('actTitle');
 const playBtn = $<HTMLButtonElement>('play');
 const manualWrap = $('manualWrap');
 const manual = $<HTMLInputElement>('manual');
 const musicSelect = $<HTMLSelectElement>('music');
 const musicFile = $<HTMLInputElement>('musicFile');
+
+const ROMAN = ['I / IV', 'II / IV', 'III / IV', 'IV / IV'] as const;
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** Blocked storage (sandboxed iframe, strict privacy) throws on access; the app runs without it. */
 const storage: Storage | null = (() => {
@@ -45,6 +55,8 @@ let beats = 0;
 let lastFrame = performance.now();
 let lastBeat = -1;
 let lastMix = 0;
+let lastAct = -1;
+let lastHalfHeight = 5;
 let taps: number[] = [];
 let dragMode: DragMode = 'move';
 let musicChoice: MusicKind = 'synth';
@@ -58,16 +70,19 @@ const music = createMusicEngine();
 const scene = (): SceneDef => SCENES[settings.scene];
 const camera = (): CameraAdjust => settings.cameras[settings.scene];
 const outAspect = (): number => OUTPUTS[settings.aspect].width / OUTPUTS[settings.aspect].height;
+
 /** Framing and shots of the swing, from the raised camera when the scene has one and it is picked. */
 const swingView = () => {
   const def = scene();
   const base = { framing: def.framings[settings.aspect], shots: def.shots };
   return def.highAngle && settings.highAngle[settings.scene] ? highAngleView(base, def.highAngle) : base;
 };
-const framing = () =>
-  settings.motion === 'vertigo'
-    ? vertigoFraming(scene().vertigo.subject, outAspect(), camera())
-    : adjustFraming(swingView().framing, camera());
+
+/** Smooth (unpulsed) point along the dancer's route that the camera tracks like a Steadicam. */
+function trackedSubject(def: SceneDef, b: number): readonly [number, number, number] {
+  const pt = routePoint(def.route, travelAt(b, false));
+  return [pt.x, def.vertigo.subject[1], pt.z];
+}
 
 function setStatus(text: string, isError = false): void {
   statusEl.textContent = text;
@@ -196,69 +211,120 @@ function layout(): void {
   fitViewport();
 }
 
-function motionAt(t: number): { beat: number; mix: number; shot: Shot } {
-  if (settings.motion === 'vertigo') {
-    const v = vertigoAt(t, settings.bpm, settings.vertigoBeats);
-    return { beat: v.beat, mix: v.mix, shot: { vx: 0, vy: 0 } };
-  }
-  return swingAt(t, {
-    bpm: settings.bpm,
-    moveFraction: settings.moveFraction,
-    easePower: settings.easePower,
-    shots: swingView().shots,
-    varied: settings.shots,
-  });
-}
-
 function renderAt(b: number): void {
   const def = scene();
   const t = b * beatLength(settings.bpm);
-  const swing = motionAt(t);
-  const mix = playing ? swing.mix : Number(manual.value);
-  lastMix = mix;
-  const vertigo = settings.motion === 'vertigo';
-  const f = framing();
   const adj = camera();
-  const mover = def.mover;
+  const aspect = outAspect();
+  const mode = settings.motion;
+
+  const swView = swingView();
+  const swing = swingAt(t, {
+    bpm: settings.bpm,
+    moveFraction: settings.moveFraction,
+    easePower: settings.easePower,
+    shots: swView.shots,
+    varied: settings.shots,
+  });
+  const vert = vertigoAt(t, settings.bpm, settings.vertigoBeats);
+  const story = mode === 'story' ? storyAt(b) : null;
+
   // The miniature look: things in the set step at a film frame rate; camera and colour stay smooth.
   const mini = settings.tiltShift[settings.scene];
   const setBeats = settings.stopMotion && mini > 0 ? stepBeats(b, settings.bpm, STOP_MOTION_FPS) : b;
+
+  // Lead dancer travels the route in every mode; in Story mode a shadow partner hunts and joins a duet.
+  const leadP = performerAt(setBeats, def.route, 0);
+  const followerP = story ? performerAt(Math.max(0, setBeats - story.lag), def.route, def.followerLane) : null;
+
+  const wideF = adjustFraming(swView.framing, adj);
+  const track = trackedSubject(def, b);
+  let f = wideF;
+  let minFov = settings.minFov;
+  let maxFov = settings.maxFov;
+  let autoMix = swing.mix;
+  let shot: Shot = { vx: swing.shot.vx + adj.vx, vy: swing.shot.vy + adj.vy };
+  let roll = 0;
+
+  if (mode === 'vertigo') {
+    f = vertigoFraming(track, aspect, adj);
+    minFov = VERTIGO_FOV.min;
+    maxFov = VERTIGO_FOV.max;
+    autoMix = vert.mix;
+    shot = { vx: adj.vx, vy: adj.vy };
+    roll = rollAt(playing ? vert.mix : Number(manual.value), settings.rollDeg);
+  } else if (story) {
+    const closeF = vertigoFraming(track, aspect, adj, 1 + 0.34 * story.duet);
+    f = blendFraming(wideF, closeF, story.close);
+    minFov = lerp(settings.minFov, VERTIGO_FOV.min, story.close);
+    maxFov = lerp(settings.maxFov, VERTIGO_FOV.max, story.close);
+    autoMix = lerp(swing.mix, vert.mix, story.close);
+    shot = { vx: swing.shot.vx * (1 - story.close) + adj.vx, vy: swing.shot.vy * (1 - story.close) + adj.vy };
+    roll = rollAt(vert.mix, settings.rollDeg) * story.duet;
+  }
+
+  const mix = playing ? autoMix : Number(manual.value);
+  lastMix = mix;
+  lastHalfHeight = f.halfHeight;
+
+  const mover = def.mover;
   const moverZ = mover ? (settings.train ? trainZAt(setBeats, mover.trip) : mover.trip.stopZ) : null;
   const [x0, x1, y0, y1, z0, z1] = def.bounds;
   const bounds: Bounds =
     mover && moverZ !== null
       ? [x0, x1, y0, y1, Math.min(z0, moverZ - mover.length), Math.max(z1, moverZ + 0.5)]
       : [x0, x1, y0, y1, z0, z1];
+
   const pose = cameraPose({
     mix,
-    minFovDeg: vertigo ? VERTIGO_FOV.min : settings.minFov,
-    maxFovDeg: vertigo ? VERTIGO_FOV.max : settings.maxFov,
+    minFovDeg: minFov,
+    maxFovDeg: maxFov,
     halfHeight: f.halfHeight,
-    aspect: outAspect(),
+    aspect,
     centre: f.centre,
-    shot: { vx: swing.shot.vx + adj.vx, vy: swing.shot.vy + adj.vy },
+    shot,
     bounds,
   });
+
   const blend = paletteBlendAt(b, {
     everyBeats: settings.paletteEvery,
     fadeBeats: DEFAULTS.paletteFade,
     start: settings.palette,
   });
+  const selectiveColor = PALETTES[blend.from]?.id === 'noir-red';
   view.setColors(blendPalettes(PALETTES[blend.from], PALETTES[blend.to], blend.t));
   view.setMoverZ(moverZ);
-  view.setSubject(vertigo, setBeats);
+  view.setCast({ lead: leadP, follower: followerP, groundY: def.vertigo.subject[1], beats: setBeats });
+
   // Lens tricks: the punch only runs with the clock, so a paused frame shows the plain framing.
   const punch = playing ? punchAt(b, settings.punch) : 1;
-  const roll = vertigo ? rollAt(mix, settings.rollDeg) : 0;
   view.render({ ...pose, frustum: zoomFrustum(pose.frustum, punch) }, {
     roll,
     tiltShift: mini,
     noir: blend.noir,
     // The ghost flares with the clock only, like the punch.
     echo: playing ? noirEchoAt(b, blend.noir) : 0,
+    selectiveColor,
+    aimZ: f.centre[2],
+    beats: setBeats,
   });
-  if (playing && swing.beat !== lastBeat) {
-    lastBeat = swing.beat;
+
+  // Update the Story Act Title Card only when the act actually changes.
+  if (story) {
+    if (lastAct !== story.act) {
+      lastAct = story.act;
+      actNum.textContent = ROMAN[story.act];
+      actTitle.textContent = ACT_TITLES[story.act];
+    }
+    actCard.classList.remove('hidden');
+  } else if (lastAct !== -1) {
+    lastAct = -1;
+    actCard.classList.add('hidden');
+  }
+
+  const wholeBeat = Math.floor(Math.max(0, b));
+  if (playing && wholeBeat !== lastBeat) {
+    lastBeat = wholeBeat;
     beatDot.classList.add('on');
     requestAnimationFrame(() => beatDot.classList.remove('on'));
   }
@@ -344,6 +410,7 @@ function setPlaying(next: boolean, withMusic = true): void {
 function restart(): void {
   beats = 0;
   lastBeat = -1;
+  lastAct = -1;
   if (playing && music.isPlaying()) void music.play(secondsFor(0));
 }
 
@@ -381,13 +448,21 @@ function syncControls(): void {
   $('angleWrap').classList.toggle('hidden', !def.highAngle);
   $('angleEye').setAttribute('aria-pressed', String(!high));
   $('angleHigh').setAttribute('aria-pressed', String(high));
-  const vertigo = s.motion === 'vertigo';
-  $('modeSwing').setAttribute('aria-pressed', String(!vertigo));
-  $('modeVertigo').setAttribute('aria-pressed', String(vertigo));
-  $('vertigoWrap').classList.toggle('hidden', !vertigo);
-  $('modeHint').textContent = vertigo
-    ? 'Một người đứng giữa khung, giữ nguyên cỡ; phía sau co giãn chậm và mượt.'
-    : 'Giống clip gốc: phẳng, thẳng, phẳng, thẳng rồi lệch dưới phải, trên phải, trái.';
+
+  const isSwing = s.motion === 'swing';
+  const isVertigo = s.motion === 'vertigo';
+  const isStory = s.motion === 'story';
+  $('modeSwing').setAttribute('aria-pressed', String(isSwing));
+  $('modeVertigo').setAttribute('aria-pressed', String(isVertigo));
+  $('modeStory').setAttribute('aria-pressed', String(isStory));
+  $('vertigoWrap').classList.toggle('hidden', isSwing);
+  $('modeHint').textContent = isStory
+    ? 'Vòng truyện 64 nhịp (4 hồi): từ toàn cảnh tiến sát vào vũ công đang di chuyển, cái bóng đuổi kịp nhảy đôi kèm xoay zolly, rồi tan vào đêm.'
+    : isVertigo
+      ? 'Camera trượt bám theo vũ công đang bước nhảy dọc cảnh; chủ thể giữ nguyên cỡ trong khi hậu cảnh co giãn.'
+      : 'Giống clip gốc: phẳng và phối cảnh rộng theo nhịp, có vũ công di chuyển trong không gian.';
+  if (!isStory) actCard.classList.add('hidden');
+
   $('manualOut').textContent = `${Math.round(Number(manual.value) * 100)}%`;
   $<HTMLInputElement>('shots').checked = s.shots;
   const train = $<HTMLInputElement>('train');
@@ -398,8 +473,8 @@ function syncControls(): void {
   $<HTMLSelectElement>('palette').value = String(s.palette);
   const every = $<HTMLSelectElement>('paletteEvery');
   every.value = String(s.paletteEvery);
-  // Noir holds for good, so the colour cycle has nothing to do.
-  every.disabled = s.palette === NOIR_INDEX;
+  // Film looks (Noir / Noir Red) hold for good, so the colour cycle has nothing to do.
+  every.disabled = isFilm(s.palette);
   $<HTMLSelectElement>('aspect').value = s.aspect;
   $<HTMLSelectElement>('recordBeats').value = String(s.recordBeats);
   musicSelect.value = musicChoice;
@@ -454,7 +529,7 @@ function bindCamera(): void {
   });
   attachCameraControls({
     element: canvas,
-    get: () => ({ adjust: camera(), halfHeight: framing().halfHeight }),
+    get: () => ({ adjust: camera(), halfHeight: lastHalfHeight }),
     set: setCamera,
     mode: () => dragMode,
     enabled: () => recording === null,
@@ -500,6 +575,7 @@ function bind(): void {
   const setMotion = (motion: Motion): void => update({ motion });
   $('modeSwing').addEventListener('click', () => setMotion('swing'));
   $('modeVertigo').addEventListener('click', () => setMotion('vertigo'));
+  $('modeStory').addEventListener('click', () => setMotion('story'));
   $<HTMLInputElement>('shots').addEventListener('change', (e) => update({ shots: (e.target as HTMLInputElement).checked }));
   $<HTMLInputElement>('train').addEventListener('change', (e) => update({ train: (e.target as HTMLInputElement).checked }));
   $<HTMLInputElement>('stopMotion').addEventListener('change', (e) =>

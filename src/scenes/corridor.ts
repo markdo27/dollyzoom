@@ -1,7 +1,7 @@
 // An original office corridor: portal frames every 8 m, doors on both sides, ceiling panels and an
 // exit at the far end. Thick walls and slabs fill the flat view so its edges never show the void.
 import { PartBuilder, type BuiltPart } from '../builder';
-import type { SceneDef } from './types';
+import type { LightBeam, SceneDef } from './types';
 import { hash } from './hash';
 import { scaleShots } from './shots';
 
@@ -110,7 +110,7 @@ function ceilingServices(p: PartBuilder): void {
   }
   for (const z of [-19, -43]) {
     p.box('light', [-0.45, 0.45, 2.45, 2.75, z, z - 0.1]);
-    p.box('accent', [-0.4, -0.05, 2.5, 2.7, z + 0.01, z], false);
+    p.box('signal', [-0.4, -0.05, 2.5, 2.7, z + 0.01, z], false);
     p.box('dark', [0.05, 0.38, 2.56, 2.64, z + 0.01, z], false);
     for (const x of [-0.35, 0.35]) p.line([x, 2.75, z - 0.05], [x, H, z - 0.05]);
   }
@@ -119,7 +119,7 @@ function ceilingServices(p: PartBuilder): void {
 /** Things along the walls: extinguishers, notice boards, benches, a water cooler, door numbers. */
 function wallFurniture(p: PartBuilder): void {
   for (let z = -2.6; z > -LEN + 4; z -= PORTAL * 2) {
-    p.box('accent', [W - 0.2, W, 0.25, 0.85, z - 0.55, z - 0.73]);
+    p.box('signal', [W - 0.2, W, 0.25, 0.85, z - 0.55, z - 0.73]);
     p.box('dark', [W - 0.16, W - 0.06, 0.85, 0.95, z - 0.6, z - 0.68]);
     p.box('sign', [W - 0.02, W - 0.04, 1.2, 1.5, z - 0.5, z - 0.78], false);
   }
@@ -147,7 +147,7 @@ function farEnd(p: PartBuilder): void {
   p.box('door', [-0.95, 0, 0, 2.3, z + 0.1, z]);
   p.box('door', [0, 0.95, 0, 2.3, z + 0.1, z]);
   for (const x of [-0.7, 0.25]) p.box('glass', [x, x + 0.45, 1.1, 2.0, z + 0.12, z + 0.1], false);
-  p.box('accent', [-0.5, 0.5, 2.5, 2.78, z + 0.14, z]);
+  p.box('signal', [-0.5, 0.5, 2.5, 2.78, z + 0.14, z]);
   p.box('light', [-0.3, 0.3, 2.58, 2.7, z + 0.15, z + 0.14], false);
 }
 
@@ -180,6 +180,16 @@ function buildRobot(): BuiltPart {
   return p.build();
 }
 
+const CORRIDOR_LIGHTS: readonly LightBeam[] = [
+  { x: 0, y: H - 0.05, z: -4.7, width: 2.2, height: H },
+  { x: 0, y: H - 0.05, z: -12.7, width: 2.2, height: H },
+  { x: 0, y: H - 0.05, z: -20.7, width: 2.2, height: H },
+  { x: 0, y: H - 0.05, z: -28.7, width: 2.2, height: H },
+  { x: 0, y: H - 0.05, z: -36.7, width: 2.2, height: H },
+  { x: 0, y: 2.55, z: -19.05, width: 1.6, height: 2.55, signal: true },
+  { x: 0, y: 2.55, z: -43.05, width: 1.6, height: 2.55, signal: true },
+];
+
 export const corridor: SceneDef = {
   id: 'corridor',
   name: 'Hành lang',
@@ -192,7 +202,16 @@ export const corridor: SceneDef = {
   },
   // The opening is narrower than the frame, so keep the vanishing points inside it.
   shots: scaleShots(0.72, 0.75),
-  vertigo: { subject: [0.9, 0, -10] },
+  vertigo: { subject: [1.15, 0, -10] },
+  // Loops cleanly down both side lanes clear of the central delivery robot (|x| <= 0.37) and wall props (|x| >= 2.2).
+  route: [
+    [1.15, -8],
+    [1.15, -30],
+    [-1.15, -30],
+    [-1.15, -8],
+  ],
+  followerLane: -0.45,
+  lights: CORRIDOR_LIGHTS,
   mover: {
     label: 'Robot giao hàng chạy qua',
     build: buildRobot,

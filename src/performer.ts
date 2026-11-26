@@ -1,0 +1,135 @@
+// Where a dancing figure is at a beat: place on its route, facing, dance pose and where each foot
+// stands, plus the leg solver that reaches those feet. Pure numbers; src/scenes/person.ts applies
+// them to the rig and src/scene.ts puts the figure in the set.
+import { danceAt, faceAnchorAt, faceAt, stepAt, travelAt, turnAt, type DancePose } from './dance';
+import { laneOffset, lerpAngle, routePoint, type Route } from './route';
+
+/** Half the distance between the hip joints, metres. */
+export const HIP_HALF = 0.115;
+/** How high the swinging foot lifts on a full walking step, metres. */
+const FOOT_LIFT = 0.1;
+/** Stride at which the foot lifts fully; shorter steps shuffle lower. */
+const FULL_STRIDE = 0.4;
+/** A foot that crosses the other one steps this far in front of it (and the other behind). */
+const CROSS_GAP = 0.12;
+/** The legs never lock fully straight. */
+const MAX_REACH = 0.995;
+
+export interface FootTarget {
+  /** Ankle position from the point under its own hip, in the figure's axes, metres. */
+  readonly forward: number;
+  /** Toward the figure's left. */
+  readonly out: number;
+  /** Above the ground. */
+  readonly lift: number;
+}
+
+export interface Performer {
+  readonly x: number;
+  readonly z: number;
+  /** Facing: 0 looks toward the audience (+z). */
+  readonly yaw: number;
+  readonly pose: DancePose;
+  readonly left: FootTarget;
+  readonly right: FootTarget;
+}
+
+/**
+ * Which way the figure faces: along its route, spinning in the hop move, and turned to the audience
+ * for the sway move. The turn's direction is fixed at one beat per turn, so a corner cannot flip it.
+ */
+function facing(b: number, route: Route, heading: number): number {
+  const along = heading + turnAt(b);
+  const face = faceAt(b);
+  if (face <= 0) return along;
+  const anchor = routePoint(route, travelAt(faceAnchorAt(b))).heading;
+  const front = lerpAngle(anchor, 0, 1);
+  return lerpAngle(anchor, along, 1) * (1 - face) + front * face;
+}
+
+/**
+ * The figure at a beat. Its route position follows the dance's travel, so one foot stays planted
+ * while the other swings through; `lane` sets it to one side of the route (metres to the left).
+ */
+export function performerAt(beats: number, route: Route, lane = 0): Performer {
+  const b = Number.isFinite(beats) ? Math.max(0, beats) : 0;
+  const pose = danceAt(b);
+  const at = routePoint(route, travelAt(b));
+  const spot = laneOffset(at, lane);
+  const yaw = facing(b, route, at.heading);
+  const u = stepAt(b);
+  const half = pose.stride / 2;
+  const leftPlanted = Math.floor(b) % 2 === 0;
+  // Along the direction of travel: the planted foot slides back under the body, the other swings past.
+  const planted = half * (1 - 2 * u);
+  const swinging = -planted;
+  const lift = FOOT_LIFT * Math.min(1, pose.stride / FULL_STRIDE) * Math.sin(Math.PI * u);
+  const travel = at.heading - yaw;
+  const along = { left: leftPlanted ? planted : swinging, right: leftPlanted ? swinging : planted };
+  const out = { left: along.left * Math.sin(travel), right: along.right * Math.sin(travel) };
+  // Stepping sideways the feet pass each other: one goes in front, the other behind.
+  const gap = 2 * HIP_HALF + out.left - out.right;
+  const crossed = Math.min(1, Math.max(0, (0.2 - gap) / 0.3));
+  return {
+    x: spot.x,
+    z: spot.z,
+    yaw,
+    pose,
+    left: {
+      forward: along.left * Math.cos(travel) + CROSS_GAP * crossed,
+      out: out.left,
+      lift: leftPlanted ? 0 : lift,
+    },
+    right: {
+      forward: along.right * Math.cos(travel) - CROSS_GAP * crossed,
+      out: out.right,
+      lift: leftPlanted ? lift : 0,
+    },
+  };
+}
+
+export interface LegSolve {
+  /** Whole leg tilted sideways at the hip, radians; positive swings the foot to the figure's left. */
+  readonly side: number;
+  /** Thigh raised forward, radians. */
+  readonly hip: number;
+  /** Knee fold, radians; 0 is a straight leg. */
+  readonly knee: number;
+}
+
+const clampUnit = (v: number): number => Math.min(1, Math.max(-1, v));
+
+/**
+ * Two-bone leg: joint angles that put the ankle at (forward, out) and `down` below the hip. A target
+ * out of reach gets a straight leg pointing at it.
+ */
+export function solveLeg(thigh: number, shin: number, forward: number, out: number, down: number): LegSolve {
+  const side = Math.atan2(out, down);
+  const depth = Math.hypot(out, down);
+  const reach = Math.min((thigh + shin) * MAX_REACH, Math.max(Math.abs(thigh - shin) + 1e-6, Math.hypot(forward, depth)));
+  const toAnkle = Math.atan2(forward, depth);
+  const atHip = Math.acos(clampUnit((thigh * thigh + reach * reach - shin * shin) / (2 * thigh * reach)));
+  const inside = Math.acos(clampUnit((thigh * thigh + shin * shin - reach * reach) / (2 * thigh * shin)));
+  return { side, hip: toAnkle + atHip, knee: Math.PI - inside };
+}
+
+export interface Stance {
+  /** Hip joints above the ankles' resting height, metres. */
+  readonly hipHeight: number;
+  readonly left: LegSolve;
+  readonly right: LegSolve;
+}
+
+/** Pelvis height and both leg solutions for a figure with the given bone lengths. */
+export function stanceOf(p: Performer, thigh: number, shin: number): Stance {
+  const leg = thigh + shin;
+  const feet = [p.left, p.right].map((f) => ({ forward: f.forward, out: f.out - p.pose.sway, lift: f.lift }));
+  // The hips come down as far as the longest reach needs, and at least as far as the dance sinks.
+  const hipHeight = feet.reduce((h, f) => {
+    const flat = Math.hypot(f.forward, f.out);
+    const room = Math.sqrt(Math.max(0.01, (leg * MAX_REACH) ** 2 - flat * flat));
+    return Math.min(h, f.lift + room);
+  }, leg - Math.max(0, p.pose.drop));
+  const [left, right] = feet.map((f) => solveLeg(thigh, shin, f.forward, f.out, hipHeight - f.lift));
+  return { hipHeight, left, right };
+}

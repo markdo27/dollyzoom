@@ -2,7 +2,7 @@
 // street lamps strung with overhead wires, a crosswalk, and a bus that pulls up to the stop.
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
-import type { SceneDef } from './types';
+import type { LightBeam, SceneDef } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
 
@@ -15,7 +15,7 @@ const LEN = 160;
 const CURB = 0.15;
 const FLOOR_H = 3.2;
 const FACADES: readonly PaletteKey[] = ['wall', 'tile', 'pillar', 'tileAlt', 'stairs'];
-const SIGNS: readonly PaletteKey[] = ['sign', 'yellow', 'poster'];
+const SIGNS: readonly PaletteKey[] = ['sign', 'yellow', 'poster', 'signal'];
 
 function ground(p: PartBuilder): void {
   p.box('track', [-ROAD, ROAD, -2, 0, -LEN, 0]);
@@ -26,6 +26,11 @@ function ground(p: PartBuilder): void {
   }
   for (let z = -1; z > -LEN; z -= 6) p.box('yellow', [-0.08, 0.08, 0, 0.012, z, z - 3], false);
   for (let x = -4; x < 4; x += 1) p.box('sign', [x + 0.1, x + 0.6, 0, 0.013, -24, -28.5], false);
+  // Wet road puddle sheen patches under the streetlamps.
+  for (let z = -15; z > -LEN + 10; z -= 24) {
+    p.box('glass', [-2.2, -0.4, 0, 0.009, z, z - 2.6], false);
+    p.box('glass', [1.1, 2.8, 0, 0.009, z - 8, z - 10.4], false);
+  }
 }
 
 function windows(p: PartBuilder, s: number, z0: number, z1: number, floors: number, seed: number): void {
@@ -183,8 +188,11 @@ function busStopAndLights(p: PartBuilder): void {
   const tx = -(ROAD + 0.4);
   p.box('rail', [tx - 0.07, tx + 0.07, CURB, 4.8, -23.4, -23.54]);
   p.box('dark', [tx - 0.2, tx + 0.2, 3.6, 4.8, -23.3, -23.4]);
-  p.box('accent', [tx - 0.12, tx + 0.12, 4.4, 4.64, -23.28, -23.3], false);
+  p.box('signal', [tx - 0.13, tx + 0.13, 4.38, 4.66, -23.27, -23.3], false);
   p.box('light', [tx - 0.12, tx + 0.12, 3.76, 4.0, -23.28, -23.3], false);
+  // Second crossing lamp on the opposite sidewalk + glowing red neon sign on the corner shop.
+  p.box('signal', [WALK - 0.12, WALK - 1.9, 5.2, 5.9, -22.2, -22.34]);
+  p.box('signal', [-(WALK - 0.12), -(WALK - 1.9), 4.6, 5.3, -34.2, -34.34]);
 }
 
 function buildStreet(): BuiltPart {
@@ -220,6 +228,22 @@ function buildBus(): BuiltPart {
   return p.build();
 }
 
+const STREET_LIGHTS: readonly LightBeam[] = [
+  { x: -(ROAD - 0.65), y: 6.1, z: -3.08, width: 3.4, height: 6.1, tilt: 0.14 },
+  { x: ROAD - 0.65, y: 6.1, z: -3.08, width: 3.4, height: 6.1, tilt: -0.14 },
+  { x: -(ROAD - 0.65), y: 6.1, z: -15.08, width: 3.6, height: 6.1, tilt: 0.14 },
+  { x: ROAD - 0.65, y: 6.1, z: -15.08, width: 3.6, height: 6.1, tilt: -0.14 },
+  { x: -(ROAD - 0.65), y: 6.1, z: -27.08, width: 3.6, height: 6.1, tilt: 0.14 },
+  { x: ROAD - 0.65, y: 6.1, z: -27.08, width: 3.6, height: 6.1, tilt: -0.14 },
+  { x: -(ROAD - 0.65), y: 6.1, z: -39.08, width: 3.8, height: 6.1, tilt: 0.14 },
+  { x: ROAD - 0.65, y: 6.1, z: -39.08, width: 3.8, height: 6.1, tilt: -0.14 },
+  { x: -(ROAD - 0.65), y: 6.1, z: -51.08, width: 3.8, height: 6.1, tilt: 0.14 },
+  { x: ROAD - 0.65, y: 6.1, z: -51.08, width: 3.8, height: 6.1, tilt: -0.14 },
+  // Crimson neon spill from the corner signs onto the wet sidewalks.
+  { x: WALK - 1.2, y: 5.2, z: -22.27, width: 3.2, height: 5.1, tilt: 0.2, signal: true },
+  { x: -(WALK - 1.2), y: 4.6, z: -34.27, width: 3.2, height: 4.5, tilt: -0.2, signal: true },
+];
+
 export const street: SceneDef = {
   id: 'street',
   name: 'Phố đêm',
@@ -231,7 +255,17 @@ export const street: SceneDef = {
     '1:1': { halfHeight: 6.5, centre: [0, 4.5, 0] },
   },
   shots: REFERENCE_SHOTS,
-  vertigo: { subject: [-6.3, CURB, -12] },
+  vertigo: { subject: [-1.5, 0, -10] },
+  // Open left road lane clear of parked cars (x <= -2.45) and the right-lane bus (x >= 0.75).
+  route: [
+    [-1.5, -10],
+    [-1.5, -36],
+    [-0.2, -36],
+    [-0.2, -10],
+  ],
+  followerLane: -0.55,
+  openAir: true,
+  lights: STREET_LIGHTS,
   // Eye about 12 m up at the wide end (16:9), looking diagonally down the road: the angle the
   // tilt-shift miniature reads best from.
   highAngle: { lift: 2.3, frame: 1.4, vy: 0.9, spread: 0.8 },

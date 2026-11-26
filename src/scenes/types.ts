@@ -1,4 +1,4 @@
-// What a scene module hands the app: geometry, how to frame it, and an optional moving vehicle.
+// What a scene module hands the app: geometry, how to frame it, dancer route, lights and an optional mover.
 import type { Box, BuiltPart } from '../builder';
 import type { Shot } from '../camera-math';
 import type { Aspect } from '../config';
@@ -33,6 +33,21 @@ export interface HighAngle {
   readonly spread: number;
 }
 
+/** A volumetric shaft of light rendered in the noir look (streetlamps, skylights, rooftop beams). */
+export interface LightBeam {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  /** Cone/sheet width at the base, metres. */
+  readonly width: number;
+  /** Vertical drop from (x, y, z) downward, metres. */
+  readonly height: number;
+  /** Optional sideways lean in radians, for dramatic diagonal noir shafts. */
+  readonly tilt?: number;
+  /** Optional crimson tint in Noir Red mode (for neon/signal beams). */
+  readonly signal?: boolean;
+}
+
 export interface SceneDef {
   readonly id: string;
   readonly name: string;
@@ -42,8 +57,19 @@ export interface SceneDef {
   readonly framings: Readonly<Record<Aspect, SceneFraming>>;
   /** Vanishing points of the wide views; the first is straight on. */
   readonly shots: readonly Shot[];
-  /** Where the person stands for the vertigo shot: feet position. */
+  /** Where the person stands when paused at beat 0 (and ground height y). */
   readonly vertigo: { readonly subject: readonly [number, number, number] };
+  /**
+   * Closed loop the dancer travels: [x, z] corners on the ground (at the subject's height), walked
+   * in order and back to the first. Every leg must be clear of the set and of the mover's lane.
+   */
+  readonly route: readonly (readonly [number, number])[];
+  /** Lane of the follower: metres to the dancer's left (negative = right), clear all the way round. */
+  readonly followerLane: number;
+  /** Open to the sky: rain falls here when the noir look is on. */
+  readonly openAir?: boolean;
+  /** Volumetric light beams revealed in the noir look. */
+  readonly lights?: readonly LightBeam[];
   readonly mover?: Mover;
   /** Optional raised camera, picked per scene in the camera panel. */
   readonly highAngle?: HighAngle;
