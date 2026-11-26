@@ -237,7 +237,7 @@ function renderAt(b: number): void {
   });
   view.setColors(blendPalettes(PALETTES[blend.from], PALETTES[blend.to], blend.t));
   view.setMoverZ(moverZ);
-  view.setSubject(vertigo);
+  view.setSubject(vertigo, b);
   view.render(pose);
   if (playing && swing.beat !== lastBeat) {
     lastBeat = swing.beat;

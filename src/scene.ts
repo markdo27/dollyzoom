@@ -4,7 +4,8 @@ import type { CameraPose } from './camera-math';
 import type { ResolvedColors } from './palette';
 import type { BuiltPart } from './builder';
 import type { SceneDef } from './scenes';
-import { buildPerson } from './scenes/person';
+import { buildPerson, type PersonRig } from './scenes/person';
+import { danceAt } from './dance';
 
 export interface SceneView {
   readonly canvas: HTMLCanvasElement;
@@ -13,8 +14,8 @@ export interface SceneView {
   setColors(colors: ResolvedColors): void;
   /** Nose position of the mover, or null to hide it. */
   setMoverZ(z: number | null): void;
-  /** Shows the person used by the vertigo shot. */
-  setSubject(visible: boolean): void;
+  /** Shows the person used by the vertigo shot, dancing to the beat position given. */
+  setSubject(visible: boolean, beats: number): void;
   render(pose: CameraPose): void;
   dispose(): void;
 }
@@ -37,7 +38,9 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
   scene.background = background;
   let parts: BuiltPart[] = [];
   let mover: BuiltPart | null = null;
-  let subject: BuiltPart | null = null;
+  let subject: PersonRig | null = null;
+  /** Groups added straight to the scene (rig limbs hang below these). */
+  let roots: THREE.Object3D[] = [];
   let lastColors: ResolvedColors | null = null;
 
   const setColors = (c: ResolvedColors): void => {
@@ -50,10 +53,9 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
   };
 
   const clear = (): void => {
-    for (const part of parts) {
-      scene.remove(part.group);
-      disposePart(part);
-    }
+    for (const r of roots) scene.remove(r);
+    for (const part of parts) disposePart(part);
+    roots = [];
     parts = [];
     mover = null;
     subject = null;
@@ -70,9 +72,11 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       const statics = def.build();
       mover = def.mover ? def.mover.build() : null;
       subject = buildPerson(def.vertigo.subject);
-      subject.group.visible = false;
-      parts = mover ? [statics, mover, subject] : [statics, subject];
-      for (const part of parts) scene.add(part.group);
+      subject.root.visible = false;
+      const solids = mover ? [statics, mover] : [statics];
+      parts = [...solids, ...subject.parts];
+      roots = [...solids.map((s) => s.group), subject.root];
+      for (const r of roots) scene.add(r);
       if (lastColors) setColors(lastColors);
     },
     setColors,
@@ -81,8 +85,10 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       mover.group.visible = z !== null;
       if (z !== null) mover.group.position.z = z;
     },
-    setSubject(visible) {
-      if (subject) subject.group.visible = visible;
+    setSubject(visible, beats) {
+      if (!subject) return;
+      subject.root.visible = visible;
+      if (visible) subject.pose(danceAt(beats));
     },
     render(pose) {
       // No rotation: the camera always faces -z; the off-axis frustum does the "tilt".
