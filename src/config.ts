@@ -14,9 +14,12 @@ export const DEFAULTS = {
   minFov: 1.2,
   maxFov: 84,
   easePower: 4,
-  moveFraction: 0.9,
+  moveFraction: 0.3,
   paletteEvery: 8,
   paletteFade: 1,
   recordBeats: 16,
 } as const;
+
+/** Lens range of the vertigo shot: never fully flat, never fisheye. */
+export const VERTIGO_FOV = { min: 12, max: 78 } as const;
 

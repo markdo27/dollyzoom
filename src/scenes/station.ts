@@ -4,6 +4,7 @@
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { SceneDef } from './types';
 import { hash } from './hash';
+import { REFERENCE_SHOTS } from './shots';
 
 const LENGTH = 96;
 const LEFT = -7.2;
@@ -108,8 +109,7 @@ function ceiling(p: PartBuilder): void {
   }
 }
 
-function hangingSign(p: PartBuilder): void {
-  const z = -4.6;
+function hangingSign(p: PartBuilder, z = -4.6): void {
   p.box('sign', [-1.9, 1.3, 3.05, 3.5, z, z - 0.12]);
   p.box('yellow', [-0.1, 1.2, 3.1, 3.45, z + 0.01, z], false);
   p.box('dark', [-1.7, 1.1, 2.65, 3.0, z - 0.02, z - 0.1]);
@@ -125,6 +125,58 @@ function screenDoors(p: PartBuilder): void {
   }
 }
 
+/** Round-ish grey columns nearer the edge, offset from the tiled pillars, as in a real platform. */
+function edgeColumns(p: PartBuilder): void {
+  for (let z = -12.5; z > -L + 4; z -= 11) {
+    p.box('beam', [-0.1, 0.5, FLOOR, CEIL, z, z - 0.6]);
+    p.box('beam', [-0.2, 0.6, CEIL - 0.25, CEIL, z + 0.1, z - 0.7]);
+    p.box('accent', [-0.15, 0.55, FLOOR, FLOOR + 0.12, z + 0.05, z - 0.65]);
+    p.line([0.2, FLOOR, z + 0.002], [0.2, CEIL - 0.25, z + 0.002]);
+    p.box('dark', [-0.05, 0.45, FLOOR, 0.7, z + 0.5, z + 0.1]);
+  }
+}
+
+/** Cable trays and ducts over the track side, hung from the slab, with cross braces. */
+function services(p: PartBuilder): void {
+  p.box('beam', [2.9, 3.6, CEIL - 0.85, CEIL - 0.7, -L, -1]);
+  p.box('pillar', [4.5, 4.8, CEIL - 0.75, CEIL - 0.6, -L, -1]);
+  p.box('beam', [-6.6, -5.6, CEIL - 0.75, CEIL - 0.55, -L, -8]);
+  for (let z = -2; z > -L; z -= 3) {
+    for (const x of [2.95, 3.55, 4.55, 4.75]) p.line([x, CEIL - 0.7, z], [x, CEIL - 0.3, z]);
+  }
+}
+
+/** Screen-door posts and the header that runs along the platform edge. */
+function doorFrames(p: PartBuilder): void {
+  const x0 = EDGE - 0.2;
+  const x1 = EDGE - 0.02;
+  for (let z = -4.85; z > -L + 2; z -= 2.6) {
+    p.box('dark', [x0, x1, FLOOR, 2.15, z, z - 0.15]);
+    p.box('yellow', [x0 - 0.01, x0, 1.0, 1.08, z - 0.02, z - 0.13], false);
+  }
+  p.box('slab', [x0, x1, 2.15, 2.35, -L + 2, -4.85]);
+  p.box('light', [x0 - 0.01, x0, 2.2, 2.3, -L + 2, -4.85], false);
+  // Tactile dots along the yellow strip.
+  for (let z = -0.15; z > -L; z -= 0.3) p.line([0.95, FLOOR + 0.025, z], [1.35, FLOOR + 0.025, z]);
+}
+
+/** Benches and bins between the pillars, a vending machine and ads beyond the stairs. */
+function platformFurniture(p: PartBuilder): void {
+  for (let z = -10; z > -L + 6; z -= 11) {
+    p.box('stairs', [-3.9, -3.3, 0.42, 0.5, z, z - 2.2]);
+    p.box('stairs', [-3.95, -3.85, 0.5, 0.95, z, z - 2.2]);
+    for (const dz of [0.15, 2.0]) p.box('dark', [-3.85, -3.35, FLOOR, 0.42, z - dz, z - dz - 0.06]);
+  }
+  p.box('accent', [LEFT, LEFT + 0.75, FLOOR, 1.9, -33, -34.1]);
+  p.box('glass', [LEFT + 0.75, LEFT + 0.77, 0.8, 1.7, -33.1, -33.8], false);
+  p.box('light', [LEFT + 0.75, LEFT + 0.77, 1.72, 1.82, -33.1, -34], false);
+  for (let z = -38; z > -L + 6; z -= 9) {
+    p.box('accent', [LEFT, LEFT + 0.04, 1.0, 2.6, z, z - 3.4]);
+    p.box('poster', [LEFT + 0.04, LEFT + 0.05, 1.15, 2.45, z - 0.15, z - 3.25], false);
+  }
+  for (const z of [-30, -62]) hangingSign(p, z);
+}
+
 function buildStation(): BuiltPart {
   const p = new PartBuilder();
   shell(p);
@@ -136,6 +188,10 @@ function buildStation(): BuiltPart {
   ceiling(p);
   hangingSign(p);
   screenDoors(p);
+  edgeColumns(p);
+  services(p);
+  doorFrames(p);
+  platformFurniture(p);
   return p.build();
 }
 
@@ -168,16 +224,12 @@ export const station: SceneDef = {
   bounds: [LEFT - 0.2, RIGHT, BELOW, ABOVE, -L - 0.4, 0],
   build: buildStation,
   framings: {
-    '16:9': { halfHeight: 3.3, centre: [-0.7, 1.5, -6] },
-    '9:16': { halfHeight: 4.6, centre: [1.4, 1.5, -6] },
-    '1:1': { halfHeight: 4.0, centre: [0.2, 1.5, -6] },
+    '16:9': { halfHeight: 3.3, centre: [-0.7, 1.5, 0] },
+    '9:16': { halfHeight: 4.6, centre: [1.4, 1.5, 0] },
+    '1:1': { halfHeight: 4.0, centre: [0.2, 1.5, 0] },
   },
-  shots: [
-    { x: 0.5, y: 0.6, yaw: -2, pitch: -3 },
-    { x: -1.2, y: 0.8, yaw: 8, pitch: -4 },
-    { x: 1.6, y: 0.2, yaw: -12, pitch: 0 },
-    { x: -2.4, y: 1.0, yaw: 16, pitch: -6 },
-  ],
+  shots: REFERENCE_SHOTS,
+  vertigo: { subject: [-0.75, FLOOR, -15.5] },
   mover: {
     label: 'Tàu vào ga rồi chạy qua',
     build: buildTrain,

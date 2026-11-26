@@ -10,20 +10,20 @@ export interface CameraAdjust {
   readonly z: number;
   /** Frame size multiplier: below 1 zooms in, above 1 shows more. */
   readonly frame: number;
-  /** Extra turn, degrees. */
-  readonly yaw: number;
-  readonly pitch: number;
+  /** Extra tilt of the wide view: moves the vanishing point, screen units (-1..1 is edge to edge). */
+  readonly vx: number;
+  readonly vy: number;
 }
 
-export const NEUTRAL_ADJUST: CameraAdjust = { x: 0, y: 0, z: 0, frame: 1, yaw: 0, pitch: 0 };
+export const NEUTRAL_ADJUST: CameraAdjust = { x: 0, y: 0, z: 0, frame: 1, vx: 0, vy: 0 };
 
 export const ADJUST_LIMITS = {
   x: [-8, 8],
   y: [-5, 8],
   z: [-40, 5],
   frame: [0.4, 2.5],
-  yaw: [-35, 35],
-  pitch: [-25, 25],
+  vx: [-0.9, 0.9],
+  vy: [-0.9, 0.9],
 } as const satisfies Record<keyof CameraAdjust, readonly [number, number]>;
 
 const clampTo = (v: unknown, [lo, hi]: readonly [number, number], fallback: number): number =>
@@ -37,8 +37,8 @@ export function sanitizeAdjust(raw: unknown): CameraAdjust {
     y: clampTo(r.y, ADJUST_LIMITS.y, n.y),
     z: clampTo(r.z, ADJUST_LIMITS.z, n.z),
     frame: clampTo(r.frame, ADJUST_LIMITS.frame, n.frame),
-    yaw: clampTo(r.yaw, ADJUST_LIMITS.yaw, n.yaw),
-    pitch: clampTo(r.pitch, ADJUST_LIMITS.pitch, n.pitch),
+    vx: clampTo(r.vx, ADJUST_LIMITS.vx, n.vx),
+    vy: clampTo(r.vy, ADJUST_LIMITS.vy, n.vy),
   };
 }
 
@@ -50,3 +50,9 @@ export function adjustFraming(f: SceneFraming, a: CameraAdjust): SceneFraming {
 
 export const isNeutral = (a: CameraAdjust): boolean =>
   (Object.keys(NEUTRAL_ADJUST) as (keyof CameraAdjust)[]).every((k) => a[k] === NEUTRAL_ADJUST[k]);
+
+/** Window for the vertigo shot: centred on a standing person, chest height, user moves applied. */
+export function vertigoFraming(subject: readonly [number, number, number], aspect: number, a: CameraAdjust): SceneFraming {
+  const halfHeight = aspect >= 1 ? 1.7 : 2.3;
+  return adjustFraming({ halfHeight, centre: [subject[0], subject[1] + 1.05, subject[2]] }, a);
+}

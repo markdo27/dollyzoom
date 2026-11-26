@@ -5,7 +5,14 @@ import { PALETTES } from './palette';
 import { SCENE_IDS, type SceneId } from './scenes/ids';
 import { sanitizeAdjust, type CameraAdjust } from './camera-adjust';
 
+export type Motion = 'swing' | 'vertigo';
+export const MOTIONS: readonly Motion[] = ['swing', 'vertigo'];
+
 export interface Settings {
+  /** Beat swing (flat <-> wide) or the slow vertigo push-pull. */
+  readonly motion: Motion;
+  /** Beats per vertigo push and pull. */
+  readonly vertigoBeats: number;
   readonly bpm: number;
   readonly moveFraction: number;
   readonly easePower: number;
@@ -25,6 +32,8 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  motion: 'swing',
+  vertigoBeats: 8,
   bpm: DEFAULTS.bpm,
   moveFraction: DEFAULTS.moveFraction,
   easePower: DEFAULTS.easePower,
@@ -62,6 +71,8 @@ export function sanitize(raw: unknown): Settings {
   const d = DEFAULT_SETTINGS;
   const minFov = num(r.minFov, 0.5, 20, d.minFov);
   return {
+    motion: oneOf(r.motion, MOTIONS, d.motion),
+    vertigoBeats: Math.round(num(r.vertigoBeats, 4, 32, d.vertigoBeats) / 2) * 2,
     // Two decimals: a detected song tempo like 123.47 must not drift by rounding.
     bpm: Math.round(num(r.bpm, MIN_BPM, MAX_BPM, d.bpm) * 100) / 100,
     moveFraction: num(r.moveFraction, 0.2, 1, d.moveFraction),
@@ -80,12 +91,18 @@ export function sanitize(raw: unknown): Settings {
   };
 }
 
-const KEY = 'dollyzoom.settings.v1';
+const KEY = 'dollyzoom.settings.v2';
+/** v1 had a slow move and turned the camera; its timing and camera placement no longer apply. */
+const OLD_KEY = 'dollyzoom.settings.v1';
 
 export function loadSettings(storage: Pick<Storage, 'getItem'>): Settings {
   try {
     const text = storage.getItem(KEY);
-    return sanitize(text ? JSON.parse(text) : null);
+    if (text) return sanitize(JSON.parse(text));
+    const old = storage.getItem(OLD_KEY);
+    if (!old) return DEFAULT_SETTINGS;
+    const { moveFraction: _move, cameras: _cams, ...rest } = JSON.parse(old) as Record<string, unknown>;
+    return sanitize(rest);
   } catch {
     return DEFAULT_SETTINGS;
   }

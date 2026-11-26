@@ -1,5 +1,5 @@
-// Beat clock: when the swing moves, which shot it uses and when the palette changes.
-import { clamp01, easeInOut } from './camera-math';
+// Beat clock: where the camera is on each beat, and when the palette changes.
+import { clamp01, easeInOut, type Shot } from './camera-math';
 
 export interface SwingState {
   /** Whole beats elapsed. */
@@ -8,8 +8,8 @@ export interface SwingState {
   readonly phase: number;
   /** Eased camera mix, 0 = flat, 1 = wide. */
   readonly mix: number;
-  /** Which wide shot is in play (counts each visit to the wide view). */
-  readonly shotIndex: number;
+  /** Vanishing point in play. */
+  readonly shot: Shot;
 }
 
 export interface SwingOptions {
@@ -17,18 +17,45 @@ export interface SwingOptions {
   /** Fraction of each beat spent moving; the rest holds still. */
   readonly moveFraction: number;
   readonly easePower: number;
+  /** Wide views of the scene; the first is the straight-on one. */
+  readonly shots: readonly Shot[];
+  /** Visit every shot (true) or only swing flat <-> straight-on (false). */
+  readonly varied: boolean;
 }
 
 export const MIN_BPM = 30;
 export const MAX_BPM = 240;
+/** Flat view in a pattern. */
+export const FLAT = -1;
+/** How far the vanishing point creeps outward while a wide view holds (fraction of its offset). */
+const HOLD_DRIFT = 0.08;
+const CENTRE: Shot = { vx: 0, vy: 0 };
 
 export function beatLength(bpm: number): number {
   return 60 / Math.min(MAX_BPM, Math.max(MIN_BPM, bpm));
 }
 
 /**
- * Every beat toggles between flat and wide: even beats travel flat -> wide, odd beats wide -> flat.
- * The move happens at the start of the beat and holds for the remainder.
+ * Which view each beat lands on, one entry per beat, looping. Shaped after the reference clip:
+ * flat, straight on, flat, straight on, then the other wide views back to back, then flat.
+ */
+export function swingPattern(shotCount: number, varied: boolean): readonly number[] {
+  if (!varied || shotCount <= 1) return [0, FLAT];
+  const others = Array.from({ length: shotCount - 1 }, (_, i) => i + 1);
+  return [0, FLAT, 0, ...others, FLAT];
+}
+
+const viewMix = (v: number): number => (v === FLAT ? 0 : 1);
+
+function viewShot(v: number, shots: readonly Shot[], drift: number): Shot {
+  const s = v === FLAT ? CENTRE : (shots[v] ?? shots[0] ?? CENTRE);
+  const k = 1 + HOLD_DRIFT * clamp01(drift);
+  return { vx: s.vx * k, vy: s.vy * k };
+}
+
+/**
+ * Each beat moves from the previous beat's view to this beat's view in the first `moveFraction`
+ * of the beat, then holds. Wide to wide keeps the lens wide and only slides the vanishing point.
  */
 export function swingAt(timeSec: number, opts: SwingOptions): SwingState {
   const len = beatLength(opts.bpm);
@@ -36,10 +63,30 @@ export function swingAt(timeSec: number, opts: SwingOptions): SwingState {
   const beat = Math.floor(t / len);
   const phase = t / len - beat;
   const move = Math.min(1, Math.max(0.05, opts.moveFraction));
-  const eased = easeInOut(clamp01(phase / move), opts.easePower);
-  const goingWide = beat % 2 === 0;
-  const mix = goingWide ? eased : 1 - eased;
-  return { beat, phase, mix, shotIndex: Math.floor(beat / 2) };
+  const e = easeInOut(clamp01(phase / move), opts.easePower);
+  const pattern = swingPattern(opts.shots.length, opts.varied);
+  const n = pattern.length;
+  // Beat 0 starts from the last entry, so time 0 opens flat.
+  const from = pattern[(beat + n - 1) % n];
+  const to = pattern[beat % n];
+  const mix = viewMix(from) + (viewMix(to) - viewMix(from)) * e;
+  const held = clamp01((phase - move) / Math.max(1e-6, 1 - move));
+  let shot: Shot;
+  if (from === FLAT) shot = viewShot(to, opts.shots, held);
+  else if (to === FLAT) shot = viewShot(from, opts.shots, 1);
+  else {
+    const a = viewShot(from, opts.shots, 1);
+    const b = viewShot(to, opts.shots, held);
+    shot = { vx: a.vx + (b.vx - a.vx) * e, vy: a.vy + (b.vy - a.vy) * e };
+  }
+  return { beat, phase, mix, shot };
+}
+
+/** Vertigo: one slow, smooth push and pull over `cycleBeats`, never fully flat or fully wide. */
+export function vertigoAt(timeSec: number, bpm: number, cycleBeats: number): { beat: number; mix: number } {
+  const beats = Math.max(0, timeSec) / beatLength(bpm);
+  const u = beats / Math.max(1, cycleBeats);
+  return { beat: Math.floor(beats), mix: 0.5 - 0.5 * Math.cos(2 * Math.PI * u) };
 }
 
 export interface PaletteSchedule {

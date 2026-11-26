@@ -4,6 +4,7 @@ import type { CameraPose } from './camera-math';
 import type { ResolvedColors } from './palette';
 import type { BuiltPart } from './builder';
 import type { SceneDef } from './scenes';
+import { buildPerson } from './scenes/person';
 
 export interface SceneView {
   readonly canvas: HTMLCanvasElement;
@@ -12,6 +13,8 @@ export interface SceneView {
   setColors(colors: ResolvedColors): void;
   /** Nose position of the mover, or null to hide it. */
   setMoverZ(z: number | null): void;
+  /** Shows the person used by the vertigo shot. */
+  setSubject(visible: boolean): void;
   render(pose: CameraPose): void;
   dispose(): void;
 }
@@ -34,6 +37,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
   scene.background = background;
   let parts: BuiltPart[] = [];
   let mover: BuiltPart | null = null;
+  let subject: BuiltPart | null = null;
   let lastColors: ResolvedColors | null = null;
 
   const setColors = (c: ResolvedColors): void => {
@@ -52,6 +56,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     }
     parts = [];
     mover = null;
+    subject = null;
   };
 
   return {
@@ -64,7 +69,9 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       clear();
       const statics = def.build();
       mover = def.mover ? def.mover.build() : null;
-      parts = mover ? [statics, mover] : [statics];
+      subject = buildPerson(def.vertigo.subject);
+      subject.group.visible = false;
+      parts = mover ? [statics, mover, subject] : [statics, subject];
       for (const part of parts) scene.add(part.group);
       if (lastColors) setColors(lastColors);
     },
@@ -74,13 +81,19 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       mover.group.visible = z !== null;
       if (z !== null) mover.group.position.z = z;
     },
+    setSubject(visible) {
+      if (subject) subject.group.visible = visible;
+    },
     render(pose) {
+      // No rotation: the camera always faces -z; the off-axis frustum does the "tilt".
+      const f = pose.frustum;
       camera.fov = pose.fovDeg;
       camera.near = pose.near;
       camera.far = pose.far;
       camera.position.set(...pose.position);
-      camera.lookAt(new THREE.Vector3(...pose.target));
-      camera.updateProjectionMatrix();
+      camera.quaternion.identity();
+      camera.projectionMatrix.makePerspective(f.left, f.right, f.top, f.bottom, pose.near, pose.far);
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       renderer.render(scene, camera);
     },
     dispose() {

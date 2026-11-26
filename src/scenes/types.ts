@@ -5,9 +5,9 @@ import type { Aspect } from '../config';
 import type { TrainTrip } from '../timeline';
 
 export interface SceneFraming {
-  /** Half height of the flat view on the aim plane, metres. */
+  /** Half height of the window on the aim plane, metres. */
   readonly halfHeight: number;
-  /** Aim point of the flat view. */
+  /** Centre of the window. Its z is the aim plane: the front cut of the set, which never moves. */
   readonly centre: readonly [number, number, number];
 }
 
@@ -28,7 +28,9 @@ export interface SceneDef {
   readonly bounds: Box;
   build(): BuiltPart;
   readonly framings: Readonly<Record<Aspect, SceneFraming>>;
-  /** Wide views visited in turn. */
+  /** Vanishing points of the wide views; the first is straight on. */
   readonly shots: readonly Shot[];
+  /** Where the person stands for the vertigo shot: feet position. */
+  readonly vertigo: { readonly subject: readonly [number, number, number] };
   readonly mover?: Mover;
 }

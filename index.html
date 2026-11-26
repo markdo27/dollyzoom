@@ -62,6 +62,18 @@
         </fieldset>
 
         <fieldset>
+          <legend>Kiểu chuyển động</legend>
+          <div class="seg" role="group" aria-label="Kiểu chuyển động">
+            <button id="modeSwing" type="button" aria-pressed="true">Nhảy theo nhịp</button>
+            <button id="modeVertigo" type="button" aria-pressed="false">Vertigo</button>
+          </div>
+          <p id="modeHint" class="hint"></p>
+          <label class="field" id="vertigoWrap">Một vòng vertigo <output id="vertigoBeatsOut"></output>
+            <input id="vertigoBeats" type="range" min="4" max="32" step="2" />
+          </label>
+        </fieldset>
+
+        <fieldset>
           <legend>Nhịp</legend>
           <label class="field">BPM <output id="bpmOut"></output>
             <input id="bpm" type="range" min="30" max="240" step="1" />
@@ -79,7 +91,7 @@
           <legend>Camera</legend>
           <div class="seg" role="group" aria-label="Kéo trên hình để">
             <button id="modeMove" type="button" aria-pressed="true">Kéo: dời</button>
-            <button id="modeTurn" type="button" aria-pressed="false">Kéo: xoay</button>
+            <button id="modeTurn" type="button" aria-pressed="false">Kéo: nghiêng</button>
           </div>
           <label class="field">Ngang <output id="camXOut"></output>
             <input id="camX" type="range" min="-8" max="8" step="0.05" />
@@ -93,11 +105,11 @@
           <label class="field">Khung hình <output id="camFrameOut"></output>
             <input id="camFrame" type="range" min="0.4" max="2.5" step="0.01" />
           </label>
-          <label class="field">Xoay ngang <output id="camYawOut"></output>
-            <input id="camYaw" type="range" min="-35" max="35" step="0.5" />
+          <label class="field">Nghiêng ngang (điểm tụ) <output id="camVxOut"></output>
+            <input id="camVx" type="range" min="-0.9" max="0.9" step="0.01" />
           </label>
-          <label class="field">Ngẩng / cúi <output id="camPitchOut"></output>
-            <input id="camPitch" type="range" min="-25" max="25" step="0.5" />
+          <label class="field">Nghiêng dọc (điểm tụ) <output id="camVyOut"></output>
+            <input id="camVy" type="range" min="-0.9" max="0.9" step="0.01" />
           </label>
           <button id="camReset" type="button" class="wide">Đặt lại camera</button>
         </fieldset>
@@ -110,7 +122,7 @@
           <label class="field">Độ rộng (góc rộng) <output id="maxFovOut"></output>
             <input id="maxFov" type="range" min="30" max="115" step="1" />
           </label>
-          <label class="check"><input id="shots" type="checkbox" /> Đổi góc máy mỗi lần ra rộng</label>
+          <label class="check"><input id="shots" type="checkbox" /> Đổi điểm tụ mỗi lần ra rộng</label>
           <label class="field" id="manualWrap">Trộn tay khi dừng <output id="manualOut"></output>
             <input id="manual" type="range" min="0" max="1" step="0.01" />
           </label>

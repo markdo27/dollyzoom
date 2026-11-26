@@ -57,6 +57,15 @@ async def set_mix(pg, mix: str) -> None:
     await pg.wait_for_timeout(150)
 
 
+async def set_range(pg, sel: str, value: str) -> None:
+    await pg.fill(sel, value)
+    await pg.dispatch_event(sel, 'input')
+    await pg.wait_for_timeout(120)
+
+
+CORNERS = [('0.8', '-0.82'), ('0.72', '0.76'), ('-0.72', '0.1')]
+
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(channel='chrome', headless=False, args=ARGS)
@@ -82,6 +91,32 @@ async def main():
                     await pg.locator('#canvas').screenshot(path=str(f))
                     shots.append(f)
             sheet(shots, OUT / f'sheet-{scene}.png')
+            # The reference's other wide views: same front cut, vanishing point moved.
+            await pg.select_option('#aspect', '16:9')
+            corner_shots = []
+            for vx, vy in CORNERS:
+                await set_range(pg, '#camVx', vx)
+                await set_range(pg, '#camVy', vy)
+                for mix in ['0.5', '1']:
+                    await set_mix(pg, mix)
+                    f = OUT / f"{scene}-vp{vx}_{vy}-m{mix}.png"
+                    await pg.locator('#canvas').screenshot(path=str(f))
+                    corner_shots.append(f)
+            sheet(corner_shots, OUT / f'sheet-{scene}-vp.png', cols=2)
+            await pg.click('#camReset')
+            # Vertigo: push in on the person while the lens widens.
+            await pg.click('#modeVertigo')
+            v_shots = []
+            for aspect in ['16:9', '9:16']:
+                await pg.select_option('#aspect', aspect)
+                for mix in ['0', '0.5', '1']:
+                    await set_mix(pg, mix)
+                    f = OUT / f"{scene}-vertigo-{aspect.replace(':', 'x')}-m{mix}.png"
+                    await pg.locator('#canvas').screenshot(path=str(f))
+                    v_shots.append(f)
+            sheet(v_shots, OUT / f'sheet-{scene}-vertigo.png')
+            await pg.click('#modeSwing')
+            await pg.select_option('#aspect', '16:9')
         # Camera drag: pan on the street, then turn, then wheel zoom.
         await pg.select_option('#scene', 'street')
         await pg.select_option('#aspect', '16:9')
@@ -99,7 +134,7 @@ async def main():
         await pg.mouse.up()
         await pg.mouse.wheel(0, -300)
         await pg.wait_for_timeout(200)
-        cam = {k: await pg.text_content(f'#{k}Out') for k in ['camX', 'camY', 'camYaw', 'camFrame']}
+        cam = {k: await pg.text_content(f'#{k}Out') for k in ['camX', 'camY', 'camVx', 'camVy', 'camFrame']}
         print('camera after drag:', cam)
         await pg.locator('#canvas').screenshot(path=str(OUT / 'camera-dragged.png'))
         await pg.click('#camReset')

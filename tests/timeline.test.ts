@@ -1,26 +1,63 @@
 import { describe, expect, test } from 'vitest';
-import { beatLength, bpmFromTaps, paletteAt, swingAt, trainZAt } from '../src/timeline';
+import { FLAT, beatLength, bpmFromTaps, paletteAt, swingAt, swingPattern, trainZAt, vertigoAt } from '../src/timeline';
 
-const opts = { bpm: 90, moveFraction: 0.9, easePower: 4 };
+const shots = [
+  { vx: 0.04, vy: 0 },
+  { vx: 0.84, vy: -0.86 },
+  { vx: 0.76, vy: 0.8 },
+  { vx: -0.76, vy: 0.1 },
+];
+const opts = { bpm: 90, moveFraction: 0.3, easePower: 4, shots, varied: true };
+const len = beatLength(90);
+const at = (beat: number, phase: number) => swingAt(len * (beat + phase), opts);
+
+describe('swingPattern', () => {
+  test('follows the reference: wide, flat, wide, then the three other views, then flat', () => {
+    expect(swingPattern(4, true)).toEqual([0, FLAT, 0, 1, 2, 3, FLAT]);
+    expect(swingPattern(4, false)).toEqual([0, FLAT]);
+    expect(swingPattern(1, true)).toEqual([0, FLAT]);
+  });
+});
 
 describe('swingAt', () => {
-  test('alternates flat -> wide -> flat on each beat and holds at the end of the move', () => {
-    const len = beatLength(90);
-    expect(swingAt(0, opts).mix).toBe(0);
-    expect(swingAt(len * 0.95, opts).mix).toBe(1);
-    expect(swingAt(len * 1.0001, opts).mix).toBeCloseTo(1, 3);
-    expect(swingAt(len * 1.95, opts).mix).toBe(0);
-    expect(swingAt(len * 2.95, opts).mix).toBe(1);
+  test('opens flat, moves in the first 30% of the beat, then holds', () => {
+    expect(at(0, 0).mix).toBe(0);
+    expect(at(0, 0.29).mix).toBeLessThan(1);
+    expect(at(0, 0.31).mix).toBe(1);
+    expect(at(1, 0.5).mix).toBe(0);
+    expect(at(2, 0.9).mix).toBe(1);
   });
-  test('one wide shot per round trip', () => {
-    const len = beatLength(90);
-    expect(swingAt(len * 0.5, opts).shotIndex).toBe(0);
-    expect(swingAt(len * 1.5, opts).shotIndex).toBe(0);
-    expect(swingAt(len * 2.5, opts).shotIndex).toBe(1);
+  test('wide to wide keeps the lens wide and slides the vanishing point', () => {
+    for (const ph of [0, 0.1, 0.2, 0.5]) expect(at(3, ph).mix).toBe(1);
+    expect(at(3, 0.31).shot.vx).toBeGreaterThan(0.84);
+    expect(at(3, 0.31).shot.vy).toBeLessThan(-0.86);
+    expect(at(5, 0.4).shot.vx).toBeLessThan(-0.76);
+    expect(at(6, 0.5).mix).toBe(0);
+    expect(at(7, 0.5).shot.vx).toBeCloseTo(0.04, 1);
+  });
+  test('the vanishing point is continuous across beat boundaries', () => {
+    for (let b = 1; b < 14; b++) {
+      const before = at(b - 1, 0.99999);
+      const after = at(b, 0);
+      expect(after.mix).toBeCloseTo(before.mix, 3);
+      if (after.mix > 0) {
+        expect(after.shot.vx).toBeCloseTo(before.shot.vx, 3);
+        expect(after.shot.vy).toBeCloseTo(before.shot.vy, 3);
+      }
+    }
   });
   test('clamps bpm', () => {
     expect(beatLength(1)).toBeCloseTo(2, 9);
     expect(beatLength(10_000)).toBeCloseTo(0.25, 9);
+  });
+});
+
+describe('vertigoAt', () => {
+  test('pushes in and pulls out smoothly over the cycle', () => {
+    expect(vertigoAt(0, 90, 8).mix).toBeCloseTo(0, 9);
+    expect(vertigoAt(len * 4, 90, 8).mix).toBeCloseTo(1, 9);
+    expect(vertigoAt(len * 8, 90, 8).mix).toBeCloseTo(0, 9);
+    expect(vertigoAt(len * 2, 90, 8).mix).toBeCloseTo(0.5, 9);
   });
 });
 

@@ -1,5 +1,5 @@
 // Direct camera handling on the picture: drag to move, drag in turn mode (or shift/right drag) to
-// turn, pinch or wheel to change the frame size. Works with mouse, pen and touch.
+// tilt (slide the vanishing point), pinch or wheel to change the frame size. Works with mouse, pen and touch.
 import { sanitizeAdjust, type CameraAdjust } from './camera-adjust';
 
 export type DragMode = 'move' | 'turn';
@@ -13,7 +13,6 @@ export interface CameraControlsOptions {
   readonly enabled: () => boolean;
 }
 
-const TURN_DEG_PER_PX = 0.15;
 const WHEEL_ZOOM = 0.0012;
 
 export function attachCameraControls(o: CameraControlsOptions): () => void {
@@ -56,7 +55,8 @@ export function attachCameraControls(o: CameraControlsOptions): () => void {
     const dy = now.y - prev.y;
     const a = o.get().adjust;
     if (turnDrag) {
-      apply({ yaw: a.yaw - dx * TURN_DEG_PER_PX, pitch: a.pitch + dy * TURN_DEG_PER_PX });
+      // Tilt: the vanishing point follows the finger (screen units, -1..1 edge to edge).
+      apply({ vx: a.vx + (2 * dx) / Math.max(1, o.element.clientWidth), vy: a.vy - (2 * dy) / Math.max(1, o.element.clientHeight) });
     } else {
       // Grab the picture: dragging right pulls the scene right, so the aim point moves left.
       const mpp = metresPerPixel();

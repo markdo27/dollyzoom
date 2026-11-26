@@ -3,8 +3,9 @@
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { SceneDef } from './types';
 import { hash } from './hash';
+import { scaleShots } from './shots';
 
-const W = 2.2; // half width of the walkable corridor
+const W = 2.7; // half width of the walkable corridor
 const H = 3.0; // ceiling height
 const LEN = 64;
 const OUT = 7; // outer face of the walls
@@ -99,6 +100,48 @@ function props(p: PartBuilder): void {
   }
 }
 
+/** Ceiling services between the light panels: vent grilles and hanging exit signs. */
+function ceilingServices(p: PartBuilder): void {
+  for (let z = -6; z > -LEN + 2; z -= 8) {
+    for (const x of [-1.6, 1.6]) {
+      p.box('beam', [x - 0.3, x + 0.3, H - 0.03, H, z, z - 0.6]);
+      for (let k = 1; k < 5; k++) p.line([x - 0.3, H - 0.035, z - k * 0.12], [x + 0.3, H - 0.035, z - k * 0.12]);
+    }
+  }
+  for (const z of [-19, -43]) {
+    p.box('light', [-0.45, 0.45, 2.45, 2.75, z, z - 0.1]);
+    p.box('accent', [-0.4, -0.05, 2.5, 2.7, z + 0.01, z], false);
+    p.box('dark', [0.05, 0.38, 2.56, 2.64, z + 0.01, z], false);
+    for (const x of [-0.35, 0.35]) p.line([x, 2.75, z - 0.05], [x, H, z - 0.05]);
+  }
+}
+
+/** Things along the walls: extinguishers, notice boards, benches, a water cooler, door numbers. */
+function wallFurniture(p: PartBuilder): void {
+  for (let z = -2.6; z > -LEN + 4; z -= PORTAL * 2) {
+    p.box('accent', [W - 0.2, W, 0.25, 0.85, z - 0.55, z - 0.73]);
+    p.box('dark', [W - 0.16, W - 0.06, 0.85, 0.95, z - 0.6, z - 0.68]);
+    p.box('sign', [W - 0.02, W - 0.04, 1.2, 1.5, z - 0.5, z - 0.78], false);
+  }
+  for (const z of [-6.3, -30.3, -54.3]) {
+    const face = -W;
+    p.box('beam', [face, face + 0.05, 1.0, 2.1, z, z - 1.8]);
+    p.box('sign', [face + 0.05, face + 0.06, 1.1, 2.0, z - 0.1, z - 1.7], false);
+    for (const [y, dz, key] of [[1.55, 0.2, 'poster'], [1.25, 0.9, 'yellow'], [1.6, 1.1, 'tileAlt']] as const) {
+      p.box(key, [face + 0.06, face + 0.07, y, y + 0.35, z - dz, z - dz - 0.4], false);
+    }
+  }
+  for (const z of [-22.3, -46.3]) {
+    const face = -W;
+    p.box('stairs', [face, face + 0.45, 0.42, 0.48, z, z - 1.6]);
+    p.box('stairs', [face, face + 0.06, 0.48, 0.9, z, z - 1.6]);
+    for (const dz of [0.1, 1.4]) p.box('dark', [face + 0.05, face + 0.4, 0, 0.42, z - dz, z - dz - 0.08]);
+  }
+  p.box('pillar', [W - 0.45, W - 0.05, 0, 1.0, -38.2, -38.6]);
+  p.box('glass', [W - 0.4, W - 0.1, 1.0, 1.4, -38.25, -38.55]);
+  p.box('accent', [W - 0.46, W - 0.04, 0.85, 0.9, -38.18, -38.62], false);
+}
+
 function farEnd(p: PartBuilder): void {
   const z = -LEN;
   p.box('door', [-0.95, 0, 0, 2.3, z + 0.1, z]);
@@ -117,6 +160,8 @@ function buildCorridor(): BuiltPart {
   portals(p);
   doors(p);
   props(p);
+  ceilingServices(p);
+  wallFurniture(p);
   farEnd(p);
   return p.build();
 }
@@ -141,16 +186,13 @@ export const corridor: SceneDef = {
   bounds: [-OUT, OUT, BELOW, ABOVE, -LEN - 0.4, 0],
   build: buildCorridor,
   framings: {
-    '16:9': { halfHeight: 1.9, centre: [0, 1.5, -6] },
-    '9:16': { halfHeight: 4.0, centre: [0, 1.5, -6] },
-    '1:1': { halfHeight: 2.6, centre: [0, 1.5, -6] },
+    '16:9': { halfHeight: 1.9, centre: [0, 1.5, 0] },
+    '9:16': { halfHeight: 4.0, centre: [0, 1.5, 0] },
+    '1:1': { halfHeight: 2.6, centre: [0, 1.5, 0] },
   },
-  shots: [
-    { x: 0, y: 0, yaw: 0, pitch: -2 },
-    { x: -0.9, y: 0.2, yaw: 14, pitch: -4 },
-    { x: 0.9, y: -0.3, yaw: -15, pitch: 5 },
-    { x: 0, y: 0.4, yaw: 0, pitch: -12 },
-  ],
+  // The opening is narrower than the frame, so keep the vanishing points inside it.
+  shots: scaleShots(0.72, 0.75),
+  vertigo: { subject: [0.9, 0, -10] },
   mover: {
     label: 'Robot giao hàng chạy qua',
     build: buildRobot,

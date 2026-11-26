@@ -4,6 +4,7 @@ import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
 import type { SceneDef } from './types';
 import { hash } from './hash';
+import { REFERENCE_SHOTS } from './shots';
 
 type Vec3 = [number, number, number];
 
@@ -49,6 +50,69 @@ function shopFront(p: PartBuilder, s: number, z0: number, z1: number, seed: numb
   p.box(signKey, [face - s * 0.1, face - s * 1.7, 3.4, 4.5, zs + 0.06, zs - 0.06]);
 }
 
+/** Balconies with rails, AC units and a vertical banner sign: the clutter of a shophouse face. */
+function facadeClutter(p: PartBuilder, s: number, z: number, z1: number, floors: number, i: number): void {
+  const face = s * WALK;
+  const balconies = hash(i, 11) > 0.45;
+  for (let f = 1; f < floors; f++) {
+    const y = f * FLOOR_H;
+    if (balconies) {
+      p.box('beam', [face, face - s * 0.9, y - 0.12, y, z - 0.4, z1 + 0.4]);
+      p.line([face - s * 0.9, y + 1.0, z - 0.4], [face - s * 0.9, y + 1.0, z1 + 0.4]);
+      for (let rz = z - 0.4; rz > z1 + 0.4; rz -= 0.6) p.line([face - s * 0.9, y, rz], [face - s * 0.9, y + 1.0, rz]);
+    }
+    if (hash(i + f, 13) > 0.4) {
+      const az = z - 0.3 - hash(i, f) * Math.max(0.5, z - z1 - 1.6);
+      p.box('pillar', [face, face - s * 0.45, y + 2.2, y + 2.75, az, az - 0.8]);
+      p.line([face - s * 0.46, y + 2.3, az - 0.1], [face - s * 0.46, y + 2.65, az - 0.7]);
+    }
+  }
+  if (floors > 2 && hash(i, 17) > 0.35) {
+    const key = SIGNS[Math.floor(hash(i, 19) * SIGNS.length)];
+    const vz = z1 + 0.8;
+    p.box(key, [face - s * 0.1, face - s * 0.9, 3.4, Math.min(floors * FLOOR_H - 0.4, 10), vz + 0.06, vz - 0.06]);
+  }
+}
+
+/** Rows of parked scooters along the sidewalk edge. */
+function scooters(p: PartBuilder): void {
+  const bodies: readonly PaletteKey[] = ['accent', 'trainBody', 'yellow', 'sign', 'poster'];
+  for (const s of [-1, 1]) {
+    for (let z = -2; z > -LEN + 4; z -= 0.75) {
+      const n = Math.floor((-z) / 0.75);
+      if (hash(n, s > 0 ? 21 : 23) < 0.45) continue;
+      if (s > 0 && z < -30 && z > -39) continue; // bus stop
+      if (s < 0 && z > -13.5) continue; // keep the vertigo subject's line of sight clear
+      const x0 = s * (ROAD + 0.9);
+      const x1 = s * (ROAD + 2.6);
+      const key = bodies[Math.floor(hash(n, 29) * bodies.length)];
+      p.box('dark', [x0 + s * 0.05, x0 + s * 0.4, CURB, CURB + 0.34, z - 0.03, z - 0.09]);
+      p.box('dark', [x1 - s * 0.4, x1 - s * 0.05, CURB, CURB + 0.34, z - 0.03, z - 0.09]);
+      p.box(key, [x0 + s * 0.3, x1 - s * 0.35, CURB + 0.3, CURB + 0.7, z + 0.03, z - 0.15]);
+      p.box('slab', [x0 + s * 0.8, x1 - s * 0.35, CURB + 0.75, CURB + 0.85, z + 0.02, z - 0.14], false);
+      p.line([x0 + s * 0.3, CURB + 0.7, z - 0.06], [x0 + s * 0.15, CURB + 1.15, z - 0.06]);
+      p.line([x0 + s * 0.15, CURB + 1.15, z + 0.2], [x0 + s * 0.15, CURB + 1.15, z - 0.3]);
+    }
+  }
+}
+
+/** Cars parked along the left curb, and manhole covers in the road. */
+function parkedCars(p: PartBuilder): void {
+  const bodies: readonly PaletteKey[] = ['wall', 'tile', 'poster', 'pillar'];
+  let k = 0;
+  for (let z = -14; z > -LEN + 10; z -= 17 + hash(k, 31) * 10, k++) {
+    const [x0, x1] = [-ROAD + 0.25, -ROAD + 2.05];
+    const key = bodies[k % bodies.length];
+    p.box(key, [x0, x1, 0.3, 1.0, z, z - 4.3]);
+    p.box(key, [x0 + 0.1, x1 - 0.1, 1.0, 1.5, z - 1.0, z - 3.2]);
+    p.box('trainWindow', [x0 + 0.15, x1 - 0.15, 1.05, 1.42, z - 0.98, z - 1.0], false);
+    p.box('light', [x0 + 0.1, x0 + 0.4, 0.65, 0.85, z + 0.01, z], false);
+    p.box('light', [x1 - 0.4, x1 - 0.1, 0.65, 0.85, z + 0.01, z], false);
+    for (const wz of [-0.7, -3.4]) for (const wx of [x0 - 0.02, x1 - 0.2]) p.box('dark', [wx, wx + 0.22, 0, 0.55, z + wz, z + wz - 0.6]);
+  }
+  for (let z = -9; z > -LEN; z -= 23) p.box('dark', [1.6, 2.3, 0, 0.012, z, z - 0.7], false);
+}
+
 function block(p: PartBuilder, s: number, z: number, z1: number, i: number): void {
   const floors = 2 + Math.floor(hash(i, 2) * 6);
   const top = floors * FLOOR_H;
@@ -60,6 +124,7 @@ function block(p: PartBuilder, s: number, z: number, z1: number, i: number): voi
   }
   shopFront(p, s, z, z1, i);
   windows(p, s, z, z1, floors, i * 7);
+  facadeClutter(p, s, z, z1, floors, i);
 }
 
 function buildings(p: PartBuilder): void {
@@ -128,6 +193,8 @@ function buildStreet(): BuiltPart {
   buildings(p);
   lamps(p);
   busStopAndLights(p);
+  scooters(p);
+  parkedCars(p);
   return p.build();
 }
 
@@ -159,16 +226,12 @@ export const street: SceneDef = {
   bounds: [-(WALK + DEEP), WALK + DEEP, -2, 24, -LEN - 8, 0],
   build: buildStreet,
   framings: {
-    '16:9': { halfHeight: 5, centre: [0, 3.2, -6] },
-    '9:16': { halfHeight: 9, centre: [0, 6.5, -6] },
-    '1:1': { halfHeight: 6.5, centre: [0, 4.5, -6] },
+    '16:9': { halfHeight: 5, centre: [0, 3.2, 0] },
+    '9:16': { halfHeight: 9, centre: [0, 6.5, 0] },
+    '1:1': { halfHeight: 6.5, centre: [0, 4.5, 0] },
   },
-  shots: [
-    { x: 0, y: -1.2, yaw: 0, pitch: 3 },
-    { x: -2, y: -0.6, yaw: 12, pitch: 6 },
-    { x: 2, y: -1.4, yaw: -10, pitch: 4 },
-    { x: 0, y: 1.5, yaw: 0, pitch: -12 },
-  ],
+  shots: REFERENCE_SHOTS,
+  vertigo: { subject: [-6.3, CURB, -12] },
   mover: {
     label: 'Xe buýt chạy qua',
     build: buildBus,

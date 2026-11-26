@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { cameraPose, distanceFor, easeInOut, fovAt } from '../src/camera-math';
+import { cameraPose, distanceFor, easeInOut, fovAt, project } from '../src/camera-math';
 
-const base = { minFovDeg: 1.2, maxFovDeg: 84, halfHeight: 3.3, centre: [-0.7, 1.5, -6] as const, bounds: [-7.4, 6.6, -5.2, 10.2, -96.4, 0] as const };
-const straight = { x: 0, y: 0, yaw: 0, pitch: 0 };
+const base = { minFovDeg: 1.2, maxFovDeg: 84, halfHeight: 3.3, aspect: 16 / 9, centre: [-0.7, 1.5, 0] as const, bounds: [-7.4, 6.6, -5.2, 10.2, -96.4, 0] as const };
+const straight = { vx: 0, vy: 0 };
+const corner = { vx: 0.84, vy: -0.86 };
 
 describe('fovAt', () => {
   test('hits both ends and stays monotonic', () => {
@@ -22,48 +23,46 @@ describe('fovAt', () => {
 });
 
 describe('cameraPose', () => {
-  test('keeps the aim plane framed the same at every mix (the dolly zoom invariant)', () => {
-    for (const mix of [0, 0.25, 0.5, 0.75, 1]) {
-      const p = cameraPose({ ...base, mix, shot: straight });
-      const dz = p.position[2] - p.target[2];
-      const half = dz * Math.tan((p.fovDeg * Math.PI) / 360);
-      expect(half).toBeCloseTo(3.3, 6);
-    }
-  });
-  test('flat end sits far away, wide end sits close', () => {
-    const flat = cameraPose({ ...base, mix: 0, shot: straight });
-    const wide = cameraPose({ ...base, mix: 1, shot: straight });
-    expect(flat.distance).toBeGreaterThan(100);
-    expect(wide.distance).toBeLessThan(5);
-    expect(distanceFor(3.3, 84)).toBeCloseTo(wide.distance, 6);
-  });
-  test('shot offsets only apply in the wide view', () => {
-    const shot = { x: 2, y: 1, yaw: 10, pitch: 5 };
-    const flat = cameraPose({ ...base, mix: 0, shot });
-    expect(flat.target).toEqual([-0.7, 1.5, -6]);
-    expect(flat.position[0]).toBeCloseTo(-0.7, 6);
-    const wide = cameraPose({ ...base, mix: 1, shot });
-    expect(wide.target[0]).toBeCloseTo(1.3, 6);
-    expect(wide.position[0]).toBeGreaterThan(wide.target[0]); // yaw left means camera sits to the right
-  });
-  test('clip range always contains the whole scene box, even when turned', () => {
-    for (const turn of [undefined, { yaw: 25, pitch: -15 }]) {
-      for (const mix of [0, 0.3, 0.6, 1]) {
-        const p = cameraPose({ ...base, mix, shot: { x: 1, y: 0, yaw: 12, pitch: -4 }, turn });
-        const dir = p.target.map((t, i) => (t - p.position[i]) / p.distance);
-        const b = base.bounds;
-        for (const x of [b[0], b[1]]) for (const y of [b[2], b[3]]) for (const z of [b[4], b[5]]) {
-          const d = (x - p.position[0]) * dir[0] + (y - p.position[1]) * dir[1] + (z - p.position[2]) * dir[2];
-          if (d > 0) expect(p.near).toBeLessThan(d);
-          expect(p.far).toBeGreaterThan(d);
-        }
+  const hw = 3.3 * (16 / 9);
+  test('the front cut window never moves on screen, at any mix or vanishing point', () => {
+    for (const shot of [straight, corner, { vx: -0.76, vy: 0.1 }]) {
+      for (const mix of [0, 0.25, 0.5, 0.75, 1]) {
+        const p = cameraPose({ ...base, mix, shot });
+        const [l, b] = project(p, [-0.7 - hw, 1.5 - 3.3, 0]);
+        const [r, t] = project(p, [-0.7 + hw, 1.5 + 3.3, 0]);
+        expect(l).toBeCloseTo(-1, 6);
+        expect(b).toBeCloseTo(-1, 6);
+        expect(r).toBeCloseTo(1, 6);
+        expect(t).toBeCloseTo(1, 6);
       }
     }
   });
-  test('user turn applies even in the flat view', () => {
-    const flat = cameraPose({ ...base, mix: 0, shot: straight, turn: { yaw: 20, pitch: 0 } });
-    expect(flat.target).toEqual([-0.7, 1.5, -6]);
-    expect(flat.position[0]).toBeGreaterThan(50);
+  test('deep lines converge on the requested vanishing point in the wide view', () => {
+    const p = cameraPose({ ...base, mix: 1, shot: corner });
+    const far = project(p, [-3, 0, -5000]);
+    expect(far[0]).toBeCloseTo(0.84, 2);
+    expect(far[1]).toBeCloseTo(-0.86, 2);
+  });
+  test('flat end sits far away and square on, wide end sits close', () => {
+    const flat = cameraPose({ ...base, mix: 0, shot: corner });
+    const wide = cameraPose({ ...base, mix: 1, shot: straight });
+    expect(flat.distance).toBeGreaterThan(100);
+    expect(flat.position[0]).toBeCloseTo(-0.7, 6);
+    expect(wide.distance).toBeLessThan(5);
+    expect(distanceFor(3.3, 84)).toBeCloseTo(wide.distance, 6);
+  });
+  test('the camera never turns: the frustum is shifted, not rotated', () => {
+    const p = cameraPose({ ...base, mix: 1, shot: corner });
+    expect(p.position[0]).toBeCloseTo(-0.7 + 0.84 * hw, 6);
+    expect(p.frustum.right).toBeLessThan(-p.frustum.left);
+    expect(p.frustum.top).toBeGreaterThan(-p.frustum.bottom);
+  });
+  test('clip range always contains the whole scene box', () => {
+    for (const mix of [0, 0.3, 0.6, 1]) {
+      const p = cameraPose({ ...base, mix, shot: corner });
+      expect(p.near).toBeLessThan(p.position[2] - base.bounds[5]);
+      expect(p.far).toBeGreaterThan(p.position[2] - base.bounds[4]);
+    }
   });
 });
 
