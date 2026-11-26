@@ -242,7 +242,7 @@ function renderAt(b: number): void {
   // Lens tricks: the punch only runs with the clock, so a paused frame shows the plain framing.
   const punch = playing ? punchAt(b, settings.punch) : 1;
   const roll = vertigo ? rollAt(mix, settings.rollDeg) : 0;
-  view.render({ ...pose, frustum: zoomFrustum(pose.frustum, punch) }, roll);
+  view.render({ ...pose, frustum: zoomFrustum(pose.frustum, punch) }, { roll, tiltShift: settings.tiltShift[settings.scene] });
   if (playing && swing.beat !== lastBeat) {
     lastBeat = swing.beat;
     beatDot.classList.add('on');
@@ -359,6 +359,8 @@ function syncControls(): void {
   setRange('vertigoBeats', s.vertigoBeats, `${s.vertigoBeats} nhịp`);
   setRange('rollDeg', s.rollDeg, s.rollDeg > 0 ? `±${s.rollDeg}°` : 'tắt');
   setRange('punch', s.punch, s.punch > 0 ? `${Math.round(s.punch * 100)}%` : 'tắt');
+  const mini = s.tiltShift[s.scene];
+  setRange('tiltShift', mini, mini > 0 ? `${Math.round(mini * 100)}%` : 'tắt');
   const vertigo = s.motion === 'vertigo';
   $('modeSwing').setAttribute('aria-pressed', String(!vertigo));
   $('modeVertigo').setAttribute('aria-pressed', String(vertigo));
@@ -466,6 +468,9 @@ function bind(): void {
   onRange('vertigoBeats', 'vertigoBeats');
   onRange('rollDeg', 'rollDeg');
   onRange('punch', 'punch');
+  $<HTMLInputElement>('tiltShift').addEventListener('input', (e) =>
+    update({ tiltShift: { ...settings.tiltShift, [settings.scene]: Number((e.target as HTMLInputElement).value) } }),
+  );
   const setMotion = (motion: Motion): void => update({ motion });
   $('modeSwing').addEventListener('click', () => setMotion('swing'));
   $('modeVertigo').addEventListener('click', () => setMotion('vertigo'));

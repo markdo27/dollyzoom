@@ -35,4 +35,12 @@ describe('settings', () => {
     expect(s.punch).toBe(0.4);
     expect(s.rollDeg).toBe(0);
   });
+  test('tilt-shift is set per scene: on for the street, off elsewhere, clamped', () => {
+    expect(DEFAULT_SETTINGS.tiltShift.street).toBeGreaterThan(0);
+    expect(DEFAULT_SETTINGS.tiltShift.corridor).toBe(0);
+    expect(DEFAULT_SETTINGS.tiltShift.station).toBe(0);
+    const s = sanitize({ tiltShift: { street: 4, corridor: -1, station: 'x' } });
+    expect(s.tiltShift).toEqual({ street: 1, corridor: 0, station: 0 });
+    expect(sanitize({ tiltShift: null }).tiltShift).toEqual(DEFAULT_SETTINGS.tiltShift);
+  });
 });

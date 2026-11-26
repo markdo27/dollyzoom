@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { MAX_PUNCH, MAX_ROLL_DEG, punchAt, rollAt, zoomFrustum } from '../src/lens-fx';
+import { MAX_PUNCH, MAX_ROLL_DEG, TILT_BAND, TILT_MAX_BLUR, punchAt, rollAt, tiltBlurAt, zoomFrustum } from '../src/lens-fx';
 
 describe('punchAt', () => {
   test('hits hardest right on the beat and settles before the next one', () => {
@@ -57,5 +57,30 @@ describe('rollAt', () => {
     expect(rollAt(1, 0)).toBe(0);
     expect(rollAt(Number.NaN, 30)).toBe(0);
     expect(rollAt(1, 500)).toBeCloseTo((MAX_ROLL_DEG * Math.PI) / 180, 9);
+  });
+});
+
+describe('tiltBlurAt', () => {
+  test('keeps the focus band sharp and blurs most at the top and bottom edges', () => {
+    expect(tiltBlurAt(0, 1)).toBe(0);
+    expect(tiltBlurAt(TILT_BAND * 0.9, 1)).toBe(0);
+    expect(tiltBlurAt(1, 1)).toBeCloseTo(TILT_MAX_BLUR, 9);
+    expect(tiltBlurAt(-1, 1)).toBeCloseTo(TILT_MAX_BLUR, 9);
+  });
+
+  test('grows steadily away from the band and scales with the amount', () => {
+    let last = -1;
+    for (let y = 0; y <= 1; y += 0.05) {
+      const r = tiltBlurAt(y, 0.6);
+      expect(r).toBeGreaterThanOrEqual(last);
+      last = r;
+    }
+    expect(tiltBlurAt(1, 0.5)).toBeCloseTo(TILT_MAX_BLUR / 2, 9);
+  });
+
+  test('is off for zero or bad input and capped at full strength', () => {
+    expect(tiltBlurAt(1, 0)).toBe(0);
+    expect(tiltBlurAt(Number.NaN, 1)).toBe(0);
+    expect(tiltBlurAt(1, 9)).toBeCloseTo(TILT_MAX_BLUR, 9);
   });
 });

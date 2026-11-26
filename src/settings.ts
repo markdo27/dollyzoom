@@ -18,6 +18,8 @@ export interface Settings {
   readonly rollDeg: number;
   /** Zoom punch on every beat, as a crop fraction (0 = off). */
   readonly punch: number;
+  /** Tilt-shift miniature strength per scene, 0 (off) to 1. */
+  readonly tiltShift: Readonly<Record<SceneId, number>>;
   readonly bpm: number;
   readonly moveFraction: number;
   readonly easePower: number;
@@ -36,11 +38,25 @@ export interface Settings {
   readonly syncMs: number;
 }
 
+const num = (v: unknown, lo: number, hi: number, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+
+/** The street is the scene that reads as a toy town; the others start without it. */
+const TILT_SHIFT_DEFAULTS: Readonly<Record<SceneId, number>> = { street: 0.7, corridor: 0, station: 0 };
+
+function sanitizeTiltShift(raw: unknown): Record<SceneId, number> {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries(
+    SCENE_IDS.map((id) => [id, Math.round(num(r[id], 0, 1, TILT_SHIFT_DEFAULTS[id]) * 100) / 100]),
+  ) as Record<SceneId, number>;
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   motion: 'swing',
   vertigoBeats: 8,
   rollDeg: 25,
   punch: 0.12,
+  tiltShift: sanitizeTiltShift(null),
   bpm: DEFAULTS.bpm,
   moveFraction: DEFAULTS.moveFraction,
   easePower: DEFAULTS.easePower,
@@ -66,9 +82,6 @@ const ASPECTS: readonly Aspect[] = ['16:9', '9:16', '1:1'];
 const PALETTE_STEPS = [0, 4, 8, 16];
 const RECORD_STEPS = [8, 16, 32];
 
-const num = (v: unknown, lo: number, hi: number, fallback: number): number =>
-  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
-
 const oneOf = <T>(v: unknown, allowed: readonly T[], fallback: T): T =>
   allowed.includes(v as T) ? (v as T) : fallback;
 
@@ -82,6 +95,7 @@ export function sanitize(raw: unknown): Settings {
     vertigoBeats: Math.round(num(r.vertigoBeats, 4, 32, d.vertigoBeats) / 2) * 2,
     rollDeg: Math.round(num(r.rollDeg, 0, MAX_ROLL_DEG, d.rollDeg)),
     punch: Math.round(num(r.punch, 0, MAX_PUNCH, d.punch) * 100) / 100,
+    tiltShift: sanitizeTiltShift(r.tiltShift),
     // Two decimals: a detected song tempo like 123.47 must not drift by rounding.
     bpm: Math.round(num(r.bpm, MIN_BPM, MAX_BPM, d.bpm) * 100) / 100,
     moveFraction: num(r.moveFraction, 0.2, 1, d.moveFraction),

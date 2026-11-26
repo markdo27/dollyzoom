@@ -6,6 +6,7 @@ import type { BuiltPart } from './builder';
 import type { SceneDef } from './scenes';
 import { buildPerson, type PersonRig } from './scenes/person';
 import { danceAt } from './dance';
+import { createTiltShift } from './tilt-shift';
 
 export interface SceneView {
   readonly canvas: HTMLCanvasElement;
@@ -16,9 +17,15 @@ export interface SceneView {
   setMoverZ(z: number | null): void;
   /** Shows the person used by the vertigo shot, dancing to the beat position given. */
   setSubject(visible: boolean, beats: number): void;
-  /** `roll` turns the camera about its own axis, radians. */
-  render(pose: CameraPose, roll?: number): void;
+  render(pose: CameraPose, fx?: LensFrame): void;
   dispose(): void;
+}
+
+export interface LensFrame {
+  /** Turns the camera about its own axis, radians. */
+  readonly roll?: number;
+  /** Tilt-shift miniature strength, 0 (off) to 1. */
+  readonly tiltShift?: number;
 }
 
 const VIEW_AXIS = new THREE.Vector3(0, 0, 1);
@@ -35,6 +42,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const tiltShift = createTiltShift(renderer);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000);
   const background = new THREE.Color();
@@ -68,6 +76,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     canvas,
     setSize(width, height) {
       renderer.setSize(width, height, false);
+      tiltShift.setSize(width, height);
       camera.aspect = width / height;
     },
     setScene(def) {
@@ -93,20 +102,24 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       subject.root.visible = visible;
       if (visible) subject.pose(danceAt(beats));
     },
-    render(pose, roll = 0) {
+    render(pose, fx = {}) {
       // No rotation: the camera always faces -z; the off-axis frustum does the "tilt".
       const f = pose.frustum;
       camera.fov = pose.fovDeg;
       camera.near = pose.near;
       camera.far = pose.far;
       camera.position.set(...pose.position);
-      camera.quaternion.setFromAxisAngle(VIEW_AXIS, roll);
+      camera.quaternion.setFromAxisAngle(VIEW_AXIS, fx.roll ?? 0);
       camera.projectionMatrix.makePerspective(f.left, f.right, f.top, f.bottom, pose.near, pose.far);
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-      renderer.render(scene, camera);
+      const mini = fx.tiltShift ?? 0;
+      // Without tilt-shift the plain path keeps the original antialiased output exactly.
+      if (mini > 0) tiltShift.render(scene, camera, mini);
+      else renderer.render(scene, camera);
     },
     dispose() {
       clear();
+      tiltShift.dispose();
       renderer.dispose();
     },
   };

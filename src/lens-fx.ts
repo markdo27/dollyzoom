@@ -41,3 +41,19 @@ export function rollAt(mix: number, maxDeg: number): number {
   const m = Math.min(1, Math.max(0, mix));
   return Math.min(MAX_ROLL_DEG, maxDeg) * DEG * (2 * m - 1);
 }
+
+/** Half height of the sharp tilt-shift band, in screen units (-1..1 bottom to top). */
+export const TILT_BAND = 0.12;
+/** Blur radius at the frame edge at full strength, as a share of the frame height. */
+export const TILT_MAX_BLUR = 0.02;
+
+/**
+ * Tilt-shift blur radius (share of frame height) at screen height `y`: zero inside the band
+ * around the centre, easing up to the full radius at the top and bottom edges. The shader in
+ * src/tilt-shift.ts uses the same curve.
+ */
+export function tiltBlurAt(y: number, amount: number): number {
+  if (!Number.isFinite(y) || !(amount > 0)) return 0;
+  const t = Math.min(1, Math.max(0, (Math.abs(y) - TILT_BAND) / (1 - TILT_BAND)));
+  return Math.min(1, amount) * TILT_MAX_BLUR * t * t * (3 - 2 * t);
+}
