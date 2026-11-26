@@ -229,7 +229,7 @@ export const station: SceneDef = {
     '1:1': { halfHeight: 4.0, centre: [0.2, 1.5, 0] },
   },
   shots: REFERENCE_SHOTS,
-  vertigo: { subject: [-0.75, FLOOR, -15.5] },
+  vertigo: { subject: [-0.75, FLOOR, -10] },
   mover: {
     label: 'Tàu vào ga rồi chạy qua',
     build: buildTrain,
