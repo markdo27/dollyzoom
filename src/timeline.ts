@@ -134,6 +134,21 @@ export function bpmFromTaps(times: readonly number[]): number | null {
   return Math.round(Math.min(MAX_BPM, Math.max(MIN_BPM, bpm)));
 }
 
+/** Frame rate of the stop-motion look used with the tilt-shift miniature. */
+export const STOP_MOTION_FPS = 12;
+
+/**
+ * Beat clock held on whole frames of a slower film rate, so whatever reads it moves in steps like
+ * stop-motion while the camera and the music keep the smooth clock. Bad input passes through.
+ */
+export function stepBeats(beats: number, bpm: number, fps: number): number {
+  if (!Number.isFinite(beats) || !(bpm > 0) || !(fps > 0)) return beats;
+  const sec = (beats * 60) / bpm;
+  // A hair of slack so a beat that lands exactly on a frame is not dropped to the one before.
+  const held = Math.floor(sec * fps + 1e-9) / fps;
+  return (held * bpm) / 60;
+}
+
 export interface TrainTrip {
   readonly tripBeats: number;
   readonly farZ: number;

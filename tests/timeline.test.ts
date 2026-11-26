@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { FLAT, beatLength, bpmFromTaps, paletteAt, swingAt, swingPattern, trainZAt, vertigoAt } from '../src/timeline';
+import { FLAT, beatLength, bpmFromTaps, paletteAt, stepBeats, swingAt, swingPattern, trainZAt, vertigoAt } from '../src/timeline';
 
 const shots = [
   { vx: 0.04, vy: 0 },
@@ -89,5 +89,29 @@ describe('trainZAt', () => {
     expect(trainZAt(12, trip)).toBe(-24);
     expect(trainZAt(23.999, trip)).toBeGreaterThan(70);
     expect(trainZAt(24, trip)).toBe(-95);
+  });
+});
+
+describe('stepBeats', () => {
+  test('holds each pose for a whole stop-motion frame of wall time', () => {
+    // 120 BPM: a beat is 0.5 s, so at 12 fps one frame is 1/6 beat.
+    expect(stepBeats(0, 120, 12)).toBe(0);
+    expect(stepBeats(0.1, 120, 12)).toBe(0);
+    expect(stepBeats(1 / 6 + 1e-9, 120, 12)).toBeCloseTo(1 / 6, 9);
+    expect(stepBeats(4.95, 120, 12)).toBeCloseTo(29 / 6, 9);
+  });
+
+  test('never runs ahead of the clock or more than one frame behind', () => {
+    for (let b = 0; b < 10; b += 0.037) {
+      const s = stepBeats(b, 97, 12);
+      expect(s).toBeLessThanOrEqual(b + 1e-9);
+      expect(b - s).toBeLessThan((97 / 60) / 12 + 1e-9);
+    }
+  });
+
+  test('passes the clock through for bad input', () => {
+    expect(stepBeats(3.3, 120, 0)).toBe(3.3);
+    expect(stepBeats(3.3, Number.NaN, 12)).toBe(3.3);
+    expect(Number.isNaN(stepBeats(Number.NaN, 120, 12))).toBe(true);
   });
 });

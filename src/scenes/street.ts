@@ -232,6 +232,9 @@ export const street: SceneDef = {
   },
   shots: REFERENCE_SHOTS,
   vertigo: { subject: [-6.3, CURB, -12] },
+  // Eye about 12 m up at the wide end (16:9), looking diagonally down the road: the angle the
+  // tilt-shift miniature reads best from.
+  highAngle: { lift: 2.3, frame: 1.4, vy: 0.9, spread: 0.8 },
   mover: {
     label: 'Xe buýt chạy qua',
     build: buildBus,

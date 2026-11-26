@@ -1,5 +1,6 @@
 // The user's own camera placement for a scene, layered on top of the scene's framing and shots.
-import type { SceneFraming } from './scenes/types';
+import type { Shot } from './camera-math';
+import type { HighAngle, SceneFraming } from './scenes/types';
 
 export interface CameraAdjust {
   /** Sideways shift of the aim point, metres. */
@@ -55,4 +56,19 @@ export const isNeutral = (a: CameraAdjust): boolean =>
 export function vertigoFraming(subject: readonly [number, number, number], aspect: number, a: CameraAdjust): SceneFraming {
   const halfHeight = aspect >= 1 ? 1.7 : 2.3;
   return adjustFraming({ halfHeight, centre: [subject[0], subject[1] + 1.05, subject[2]] }, a);
+}
+
+/** How much of each shot's own height survives in the high view, so the beats still differ a little. */
+const HIGH_VY_KEEP = 0.15;
+
+/** The scene's framing and shots moved to its raised camera: window up and wider, every shot looking down. */
+export function highAngleView(
+  v: { readonly framing: SceneFraming; readonly shots: readonly Shot[] },
+  h: HighAngle,
+): { framing: SceneFraming; shots: readonly Shot[] } {
+  const [cx, cy, cz] = v.framing.centre;
+  return {
+    framing: { halfHeight: v.framing.halfHeight * h.frame, centre: [cx, cy + h.lift, cz] },
+    shots: v.shots.map((s) => ({ vx: s.vx * h.spread, vy: h.vy + s.vy * HIGH_VY_KEEP })),
+  };
 }

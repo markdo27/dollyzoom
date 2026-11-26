@@ -20,6 +20,10 @@ export interface Settings {
   readonly punch: number;
   /** Tilt-shift miniature strength per scene, 0 (off) to 1. */
   readonly tiltShift: Readonly<Record<SceneId, number>>;
+  /** With the miniature on, the moving things step at a stop-motion frame rate. */
+  readonly stopMotion: boolean;
+  /** Raised camera per scene, for scenes that offer one. */
+  readonly highAngle: Readonly<Record<SceneId, boolean>>;
   readonly bpm: number;
   readonly moveFraction: number;
   readonly easePower: number;
@@ -51,12 +55,19 @@ function sanitizeTiltShift(raw: unknown): Record<SceneId, number> {
   ) as Record<SceneId, number>;
 }
 
+function sanitizeHighAngle(raw: unknown): Record<SceneId, boolean> {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries(SCENE_IDS.map((id) => [id, r[id] === true])) as Record<SceneId, boolean>;
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   motion: 'swing',
   vertigoBeats: 8,
   rollDeg: 25,
   punch: 0.12,
   tiltShift: sanitizeTiltShift(null),
+  stopMotion: true,
+  highAngle: sanitizeHighAngle(null),
   bpm: DEFAULTS.bpm,
   moveFraction: DEFAULTS.moveFraction,
   easePower: DEFAULTS.easePower,
@@ -96,6 +107,8 @@ export function sanitize(raw: unknown): Settings {
     rollDeg: Math.round(num(r.rollDeg, 0, MAX_ROLL_DEG, d.rollDeg)),
     punch: Math.round(num(r.punch, 0, MAX_PUNCH, d.punch) * 100) / 100,
     tiltShift: sanitizeTiltShift(r.tiltShift),
+    stopMotion: typeof r.stopMotion === 'boolean' ? r.stopMotion : d.stopMotion,
+    highAngle: sanitizeHighAngle(r.highAngle),
     // Two decimals: a detected song tempo like 123.47 must not drift by rounding.
     bpm: Math.round(num(r.bpm, MIN_BPM, MAX_BPM, d.bpm) * 100) / 100,
     moveFraction: num(r.moveFraction, 0.2, 1, d.moveFraction),

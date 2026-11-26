@@ -82,6 +82,7 @@
           <label class="field">Tilt-shift tí hon (cảnh này) <output id="tiltShiftOut"></output>
             <input id="tiltShift" type="range" min="0" max="1" step="0.05" />
           </label>
+          <label class="check" id="stopMotionWrap"><input id="stopMotion" type="checkbox" /> Xe và người nhích kiểu stop-motion (12 hình/giây)</label>
         </fieldset>
 
         <fieldset>
@@ -103,6 +104,10 @@
           <div class="seg" role="group" aria-label="Kéo trên hình để">
             <button id="modeMove" type="button" aria-pressed="true">Kéo: dời</button>
             <button id="modeTurn" type="button" aria-pressed="false">Kéo: nghiêng</button>
+          </div>
+          <div class="seg" role="group" aria-label="Góc máy" id="angleWrap">
+            <button id="angleEye" type="button" aria-pressed="true">Ngang mắt</button>
+            <button id="angleHigh" type="button" aria-pressed="false">Từ trên cao</button>
           </div>
           <label class="field">Ngang <output id="camXOut"></output>
             <input id="camX" type="range" min="-8" max="8" step="0.05" />

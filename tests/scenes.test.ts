@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { SCENES, SCENE_IDS } from '../src/scenes';
 import { PALETTE_KEYS } from '../src/palette';
+import { cameraPose, project, type Bounds } from '../src/camera-math';
+import { highAngleView } from '../src/camera-adjust';
 
 describe.each(SCENE_IDS)('scene %s', (id) => {
   const def = SCENES[id];
@@ -22,5 +24,45 @@ describe.each(SCENE_IDS)('scene %s', (id) => {
       expect(def.mover.trip.farZ).toBeLessThan(def.mover.trip.stopZ);
       expect(def.mover.trip.stopZ).toBeLessThan(def.mover.trip.goneZ);
     }
+  });
+});
+
+describe('street high angle', () => {
+  const def = SCENES.street;
+  const pose = (high: boolean) => {
+    const base = { framing: def.framings['16:9'], shots: def.shots };
+    const v = high && def.highAngle ? highAngleView(base, def.highAngle) : base;
+    return cameraPose({
+      mix: 1,
+      minFovDeg: 4,
+      maxFovDeg: 90,
+      halfHeight: v.framing.halfHeight,
+      aspect: 16 / 9,
+      centre: v.framing.centre,
+      shot: v.shots[0],
+      bounds: def.bounds as Bounds,
+    });
+  };
+
+  test('only the street offers it', () => {
+    expect(def.highAngle).toBeDefined();
+    expect(SCENES.corridor.highAngle).toBeUndefined();
+    expect(SCENES.station.highAngle).toBeUndefined();
+  });
+
+  test('lifts the eye above the rooftops of the shops and looks down the road', () => {
+    const low = pose(false);
+    const high = pose(true);
+    expect(high.position[1]).toBeGreaterThan(10);
+    // A point far down the road sits below centre at eye level, but high in the frame from above.
+    expect(project(low, [0, 0, -80])[1]).toBeLessThan(0);
+    expect(project(high, [0, 0, -80])[1]).toBeGreaterThan(0.3);
+  });
+
+  test('keeps every shot looking down while still swinging left and right', () => {
+    const v = highAngleView({ framing: def.framings['16:9'], shots: def.shots }, def.highAngle!);
+    expect(v.shots.length).toBe(def.shots.length);
+    for (const s of v.shots) expect(s.vy).toBeGreaterThan(0.5);
+    expect(new Set(v.shots.map((s) => Math.sign(s.vx))).size).toBeGreaterThan(1);
   });
 });

@@ -21,6 +21,18 @@ export interface Mover {
   readonly label: string;
 }
 
+/** A raised camera looking down the set, offered as an alternative to the eye-level view. */
+export interface HighAngle {
+  /** Raises the window centre, metres. */
+  readonly lift: number;
+  /** Window size multiplier, so the ground stays in the flat view after the lift. */
+  readonly frame: number;
+  /** Vanishing point height every wide view uses; with the lens shift this puts the eye up high. */
+  readonly vy: number;
+  /** Sideways swing kept from the scene's shots, 0..1. */
+  readonly spread: number;
+}
+
 export interface SceneDef {
   readonly id: string;
   readonly name: string;
@@ -33,4 +45,6 @@ export interface SceneDef {
   /** Where the person stands for the vertigo shot: feet position. */
   readonly vertigo: { readonly subject: readonly [number, number, number] };
   readonly mover?: Mover;
+  /** Optional raised camera, picked per scene in the camera panel. */
+  readonly highAngle?: HighAngle;
 }

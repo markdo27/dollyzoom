@@ -43,4 +43,11 @@ describe('settings', () => {
     expect(s.tiltShift).toEqual({ street: 1, corridor: 0, station: 0 });
     expect(sanitize({ tiltShift: null }).tiltShift).toEqual(DEFAULT_SETTINGS.tiltShift);
   });
+  test('stop-motion is on by default and the high angle is off until picked, per scene', () => {
+    expect(DEFAULT_SETTINGS.stopMotion).toBe(true);
+    expect(sanitize({ stopMotion: 'no' }).stopMotion).toBe(true);
+    expect(sanitize({ stopMotion: false }).stopMotion).toBe(false);
+    expect(DEFAULT_SETTINGS.highAngle).toEqual({ station: false, corridor: false, street: false });
+    expect(sanitize({ highAngle: { street: true, corridor: 1 } }).highAngle).toEqual({ station: false, corridor: false, street: true });
+  });
 });
