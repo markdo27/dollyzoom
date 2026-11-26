@@ -1,13 +1,13 @@
 import './style.css';
 import { cameraPose, type Bounds, type Shot } from './camera-math';
 import { DEFAULTS, OUTPUTS, VERTIGO_FOV, type Aspect } from './config';
-import { PALETTES, blendPalettes } from './palette';
+import { NOIR_INDEX, PALETTES, blendPalettes, paletteBlendAt } from './palette';
 import { createSceneView } from './scene';
 import { SCENES, SCENE_IDS, type SceneDef, type SceneId } from './scenes';
-import { beatLength, bpmFromTaps, paletteAt, stepBeats, swingAt, trainZAt, vertigoAt, MAX_BPM, MIN_BPM, STOP_MOTION_FPS } from './timeline';
+import { beatLength, bpmFromTaps, stepBeats, swingAt, trainZAt, vertigoAt, MAX_BPM, MIN_BPM, STOP_MOTION_FPS } from './timeline';
 import { loadSettings, sanitize, saveSettings, type Motion, type Settings } from './settings';
 import { downloadBlob, startRecording, type Recording } from './recorder';
-import { punchAt, rollAt, zoomFrustum } from './lens-fx';
+import { noirEchoAt, punchAt, rollAt, zoomFrustum } from './lens-fx';
 import { NEUTRAL_ADJUST, adjustFraming, highAngleView, vertigoFraming, type CameraAdjust } from './camera-adjust';
 import { attachCameraControls, type DragMode } from './camera-controls';
 import { createMusicEngine, type MusicKind } from './audio/engine';
@@ -239,10 +239,9 @@ function renderAt(b: number): void {
     shot: { vx: swing.shot.vx + adj.vx, vy: swing.shot.vy + adj.vy },
     bounds,
   });
-  const blend = paletteAt(b, {
+  const blend = paletteBlendAt(b, {
     everyBeats: settings.paletteEvery,
     fadeBeats: DEFAULTS.paletteFade,
-    count: PALETTES.length,
     start: settings.palette,
   });
   view.setColors(blendPalettes(PALETTES[blend.from], PALETTES[blend.to], blend.t));
@@ -251,7 +250,13 @@ function renderAt(b: number): void {
   // Lens tricks: the punch only runs with the clock, so a paused frame shows the plain framing.
   const punch = playing ? punchAt(b, settings.punch) : 1;
   const roll = vertigo ? rollAt(mix, settings.rollDeg) : 0;
-  view.render({ ...pose, frustum: zoomFrustum(pose.frustum, punch) }, { roll, tiltShift: mini });
+  view.render({ ...pose, frustum: zoomFrustum(pose.frustum, punch) }, {
+    roll,
+    tiltShift: mini,
+    noir: blend.noir,
+    // The ghost flares with the clock only, like the punch.
+    echo: playing ? noirEchoAt(b, blend.noir) : 0,
+  });
   if (playing && swing.beat !== lastBeat) {
     lastBeat = swing.beat;
     beatDot.classList.add('on');
@@ -391,7 +396,10 @@ function syncControls(): void {
   $('moverLabel').textContent = def.mover?.label ?? '';
   $<HTMLSelectElement>('scene').value = s.scene;
   $<HTMLSelectElement>('palette').value = String(s.palette);
-  $<HTMLSelectElement>('paletteEvery').value = String(s.paletteEvery);
+  const every = $<HTMLSelectElement>('paletteEvery');
+  every.value = String(s.paletteEvery);
+  // Noir holds for good, so the colour cycle has nothing to do.
+  every.disabled = s.palette === NOIR_INDEX;
   $<HTMLSelectElement>('aspect').value = s.aspect;
   $<HTMLSelectElement>('recordBeats').value = String(s.recordBeats);
   musicSelect.value = musicChoice;

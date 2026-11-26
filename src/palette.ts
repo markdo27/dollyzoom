@@ -1,4 +1,5 @@
 // Flat colour palettes. Every surface in the station names one of these keys.
+import { paletteAt, type PaletteBlend } from './timeline';
 
 export const PALETTE_KEYS = [
   'wall', 'tile', 'tileAlt', 'floor', 'slab', 'stairs', 'pillar', 'accent', 'yellow',
@@ -52,7 +53,40 @@ export const PALETTES: readonly Palette[] = [
       trainSkirt: 0xe2412b, door: 0x1b1b1b, glass: 0xe9e4d8, sign: 0xffffff, poster: 0x111111,
     },
   },
+  {
+    // Black and white with hard contrast; picking it also turns on the film look (grain, glow, ghost).
+    id: 'noir',
+    name: 'Noir (đen trắng, hạt phim)',
+    line: 0x050505,
+    colors: {
+      wall: 0xe8e8e8, tile: 0xd2d2d2, tileAlt: 0x8c8c8c, floor: 0x6e6e6e, slab: 0x1a1a1a,
+      stairs: 0x3c3c3c, pillar: 0xf6f6f6, accent: 0x2a2a2a, yellow: 0xfafafa,
+      ceiling: 0x5a5a5a, beam: 0x444444, light: 0xffffff, dark: 0x080808, track: 0x262626,
+      sleeper: 0x4a4a4a, rail: 0xb4b4b4, trainBody: 0xdedede, trainWindow: 0x101010,
+      trainSkirt: 0x1e1e1e, door: 0x161616, glass: 0x9a9a9a, sign: 0xffffff, poster: 0x0e0e0e,
+    },
+  },
 ];
+
+/** Noir is a look rather than a colour: it sits last and the colour cycle skips it. */
+export const NOIR_INDEX = PALETTES.findIndex((p) => p.id === 'noir');
+
+export interface PaletteState extends PaletteBlend {
+  /** Strength of the noir film look, 0..1. */
+  readonly noir: number;
+}
+
+/**
+ * Palette on screen at a beat. Noir picked by hand holds for good; any colour palette cycles
+ * through the colour palettes only, so the film look never switches itself on.
+ */
+export function paletteBlendAt(
+  beats: number,
+  s: { readonly everyBeats: number; readonly fadeBeats: number; readonly start: number },
+): PaletteState {
+  if (s.start === NOIR_INDEX) return { from: NOIR_INDEX, to: NOIR_INDEX, t: 0, noir: 1 };
+  return { ...paletteAt(beats, { ...s, count: NOIR_INDEX }), noir: 0 };
+}
 
 /** Blend two 0xRRGGBB colours channel by channel. */
 export function mixHex(a: number, b: number, t: number): number {

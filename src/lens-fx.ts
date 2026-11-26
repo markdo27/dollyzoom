@@ -57,3 +57,14 @@ export function tiltBlurAt(y: number, amount: number): number {
   const t = Math.min(1, Math.max(0, (Math.abs(y) - TILT_BAND) / (1 - TILT_BAND)));
   return Math.min(1, amount) * TILT_MAX_BLUR * t * t * (3 - 2 * t);
 }
+
+/** Brightest the noir ghost image gets, right on the beat. */
+export const NOIR_MAX_ECHO = 0.45;
+const ECHO_DECAY = 5;
+
+/** Noir ghost: a second, slightly enlarged copy of the frame that flares on each beat and fades. */
+export function noirEchoAt(beats: number, amount: number): number {
+  if (!Number.isFinite(beats) || beats < 0 || !(amount > 0)) return 0;
+  const into = beats - Math.floor(beats);
+  return Math.min(1, amount) * NOIR_MAX_ECHO * Math.exp(-ECHO_DECAY * into);
+}

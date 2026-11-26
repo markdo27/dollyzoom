@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { PALETTES, PALETTE_KEYS, blendPalettes, mixHex } from '../src/palette';
+import { NOIR_INDEX, PALETTES, PALETTE_KEYS, blendPalettes, mixHex, paletteBlendAt } from '../src/palette';
 import { DEFAULT_SETTINGS, loadSettings, sanitize } from '../src/settings';
 
 describe('palette', () => {
@@ -14,6 +14,35 @@ describe('palette', () => {
   test('blend at 0 equals the source palette', () => {
     const r = blendPalettes(PALETTES[0], PALETTES[1], 0);
     expect(r.colors).toEqual(PALETTES[0].colors);
+  });
+});
+
+describe('noir', () => {
+  const grey = (c: number) => ((c >> 16) & 0xff) === (c & 0xff) && ((c >> 8) & 0xff) === (c & 0xff);
+
+  test('is the last palette and has no colour at all, from near black to near white', () => {
+    expect(NOIR_INDEX).toBe(PALETTES.length - 1);
+    const noir = PALETTES[NOIR_INDEX];
+    expect(noir.id).toBe('noir');
+    const shades = [noir.line, ...PALETTE_KEYS.map((k) => noir.colors[k])];
+    for (const c of shades) expect(grey(c)).toBe(true);
+    expect(Math.min(...shades.map((c) => c & 0xff))).toBeLessThan(0x20);
+    expect(Math.max(...shades.map((c) => c & 0xff))).toBeGreaterThan(0xe0);
+  });
+
+  test('picked by hand it stays on screen, the film look at full', () => {
+    for (const b of [0, 7.5, 8, 31.9, 100]) {
+      expect(paletteBlendAt(b, { everyBeats: 8, fadeBeats: 1, start: NOIR_INDEX })).toEqual({ from: NOIR_INDEX, to: NOIR_INDEX, t: 0, noir: 1 });
+    }
+  });
+
+  test('the colour cycle never wanders into it', () => {
+    for (let b = 0; b < 200; b += 0.25) {
+      const p = paletteBlendAt(b, { everyBeats: 8, fadeBeats: 1, start: 0 });
+      expect(p.from).toBeLessThan(NOIR_INDEX);
+      expect(p.to).toBeLessThan(NOIR_INDEX);
+      expect(p.noir).toBe(0);
+    }
   });
 });
 

@@ -6,7 +6,7 @@ import type { BuiltPart } from './builder';
 import type { SceneDef } from './scenes';
 import { buildPerson, type PersonRig } from './scenes/person';
 import { danceAt } from './dance';
-import { createTiltShift } from './tilt-shift';
+import { createPostChain } from './post';
 
 export interface SceneView {
   readonly canvas: HTMLCanvasElement;
@@ -26,6 +26,10 @@ export interface LensFrame {
   readonly roll?: number;
   /** Tilt-shift miniature strength, 0 (off) to 1. */
   readonly tiltShift?: number;
+  /** Noir film look strength, 0 (off) to 1. */
+  readonly noir?: number;
+  /** Noir beat ghost brightness (noirEchoAt). */
+  readonly echo?: number;
 }
 
 const VIEW_AXIS = new THREE.Vector3(0, 0, 1);
@@ -42,7 +46,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  const tiltShift = createTiltShift(renderer);
+  const post = createPostChain(renderer);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000);
   const background = new THREE.Color();
@@ -76,7 +80,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     canvas,
     setSize(width, height) {
       renderer.setSize(width, height, false);
-      tiltShift.setSize(width, height);
+      post.setSize(width, height);
       camera.aspect = width / height;
     },
     setScene(def) {
@@ -112,14 +116,14 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       camera.quaternion.setFromAxisAngle(VIEW_AXIS, fx.roll ?? 0);
       camera.projectionMatrix.makePerspective(f.left, f.right, f.top, f.bottom, pose.near, pose.far);
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-      const mini = fx.tiltShift ?? 0;
-      // Without tilt-shift the plain path keeps the original antialiased output exactly.
-      if (mini > 0) tiltShift.render(scene, camera, mini);
+      const look = { tiltShift: fx.tiltShift ?? 0, noir: fx.noir ?? 0, echo: fx.echo ?? 0 };
+      // With no look on, the plain path keeps the original antialiased output exactly.
+      if (look.tiltShift > 0 || look.noir > 0) post.render(scene, camera, look);
       else renderer.render(scene, camera);
     },
     dispose() {
       clear();
-      tiltShift.dispose();
+      post.dispose();
       renderer.dispose();
     },
   };

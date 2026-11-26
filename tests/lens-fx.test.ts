@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { MAX_PUNCH, MAX_ROLL_DEG, TILT_BAND, TILT_MAX_BLUR, punchAt, rollAt, tiltBlurAt, zoomFrustum } from '../src/lens-fx';
+import { MAX_PUNCH, MAX_ROLL_DEG, NOIR_MAX_ECHO, TILT_BAND, TILT_MAX_BLUR, noirEchoAt, punchAt, rollAt, tiltBlurAt, zoomFrustum } from '../src/lens-fx';
 
 describe('punchAt', () => {
   test('hits hardest right on the beat and settles before the next one', () => {
@@ -82,5 +82,21 @@ describe('tiltBlurAt', () => {
     expect(tiltBlurAt(1, 0)).toBe(0);
     expect(tiltBlurAt(Number.NaN, 1)).toBe(0);
     expect(tiltBlurAt(1, 9)).toBeCloseTo(TILT_MAX_BLUR, 9);
+  });
+});
+
+describe('noirEchoAt', () => {
+  test('the ghost flares on the beat and fades before the next one', () => {
+    expect(noirEchoAt(4, 1)).toBeCloseTo(NOIR_MAX_ECHO, 9);
+    expect(noirEchoAt(4.5, 1)).toBeLessThan(NOIR_MAX_ECHO * 0.3);
+    expect(noirEchoAt(4.99, 1)).toBeLessThan(NOIR_MAX_ECHO * 0.05);
+    expect(noirEchoAt(4.5, 0.5)).toBeCloseTo(noirEchoAt(4.5, 1) / 2, 9);
+  });
+
+  test('off, out of range or bad input gives no ghost', () => {
+    expect(noirEchoAt(4, 0)).toBe(0);
+    expect(noirEchoAt(Number.NaN, 1)).toBe(0);
+    expect(noirEchoAt(-3, 1)).toBe(0);
+    expect(noirEchoAt(4, 5)).toBeCloseTo(NOIR_MAX_ECHO, 9);
   });
 });
