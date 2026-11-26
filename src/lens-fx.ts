@@ -1,0 +1,43 @@
+// Lens tricks layered on top of the camera pose: a zoom punch on every beat and the zolly roll.
+// Pure numbers, no three.js, so they stay testable.
+import type { CameraPose } from './camera-math';
+
+const DEG = Math.PI / 180;
+/** How sharply the punch falls away after the beat; higher is snappier. */
+const PUNCH_DECAY_POWER = 4;
+export const MAX_PUNCH = 0.4;
+export const MAX_ROLL_DEG = 90;
+
+/**
+ * Zoom factor for a punch-in that snaps on each beat and eases back out before the next one.
+ * 1 means no zoom; `amount` 0.15 gives a 15% crop right on the beat.
+ */
+export function punchAt(beats: number, amount: number): number {
+  if (!Number.isFinite(beats) || !(amount > 0)) return 1;
+  const phase = beats - Math.floor(beats);
+  const a = Math.min(MAX_PUNCH, amount);
+  return 1 + a * (1 - phase) ** PUNCH_DECAY_POWER;
+}
+
+/** Crops the frustum toward its own centre by `factor` (> 1 zooms in) without moving the eye. */
+export function zoomFrustum(f: CameraPose['frustum'], factor: number): CameraPose['frustum'] {
+  const k = factor > 0 && Number.isFinite(factor) ? 1 / factor : 1;
+  const cx = (f.left + f.right) / 2;
+  const cy = (f.bottom + f.top) / 2;
+  return {
+    left: cx + (f.left - cx) * k,
+    right: cx + (f.right - cx) * k,
+    bottom: cy + (f.bottom - cy) * k,
+    top: cy + (f.top - cy) * k,
+  };
+}
+
+/**
+ * Zolly roll in radians: the camera turns about its own axis as it pushes in, from -max at the
+ * tight end to +max at the wide end, so every vertigo cycle twists one way and back.
+ */
+export function rollAt(mix: number, maxDeg: number): number {
+  if (!Number.isFinite(mix) || !(maxDeg > 0)) return 0;
+  const m = Math.min(1, Math.max(0, mix));
+  return Math.min(MAX_ROLL_DEG, maxDeg) * DEG * (2 * m - 1);
+}

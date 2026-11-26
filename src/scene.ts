@@ -16,9 +16,12 @@ export interface SceneView {
   setMoverZ(z: number | null): void;
   /** Shows the person used by the vertigo shot, dancing to the beat position given. */
   setSubject(visible: boolean, beats: number): void;
-  render(pose: CameraPose): void;
+  /** `roll` turns the camera about its own axis, radians. */
+  render(pose: CameraPose, roll?: number): void;
   dispose(): void;
 }
+
+const VIEW_AXIS = new THREE.Vector3(0, 0, 1);
 
 function disposePart(part: BuiltPart): void {
   part.group.traverse((o) => {
@@ -90,14 +93,14 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       subject.root.visible = visible;
       if (visible) subject.pose(danceAt(beats));
     },
-    render(pose) {
+    render(pose, roll = 0) {
       // No rotation: the camera always faces -z; the off-axis frustum does the "tilt".
       const f = pose.frustum;
       camera.fov = pose.fovDeg;
       camera.near = pose.near;
       camera.far = pose.far;
       camera.position.set(...pose.position);
-      camera.quaternion.identity();
+      camera.quaternion.setFromAxisAngle(VIEW_AXIS, roll);
       camera.projectionMatrix.makePerspective(f.left, f.right, f.top, f.bottom, pose.near, pose.far);
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       renderer.render(scene, camera);

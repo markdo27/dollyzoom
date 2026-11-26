@@ -68,8 +68,16 @@
             <button id="modeVertigo" type="button" aria-pressed="false">Vertigo</button>
           </div>
           <p id="modeHint" class="hint"></p>
-          <label class="field" id="vertigoWrap">Một vòng vertigo <output id="vertigoBeatsOut"></output>
-            <input id="vertigoBeats" type="range" min="4" max="32" step="2" />
+          <div id="vertigoWrap">
+            <label class="field">Một vòng vertigo <output id="vertigoBeatsOut"></output>
+              <input id="vertigoBeats" type="range" min="4" max="32" step="2" />
+            </label>
+            <label class="field">Xoay (zolly) <output id="rollDegOut"></output>
+              <input id="rollDeg" type="range" min="0" max="90" step="1" />
+            </label>
+          </div>
+          <label class="field">Giật tiêu cự đúng phách <output id="punchOut"></output>
+            <input id="punch" type="range" min="0" max="0.4" step="0.01" />
           </label>
         </fieldset>
 

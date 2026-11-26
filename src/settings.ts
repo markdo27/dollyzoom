@@ -3,6 +3,7 @@ import { DEFAULTS, type Aspect } from './config';
 import { MAX_BPM, MIN_BPM } from './timeline';
 import { PALETTES } from './palette';
 import { SCENE_IDS, type SceneId } from './scenes/ids';
+import { MAX_PUNCH, MAX_ROLL_DEG } from './lens-fx';
 import { sanitizeAdjust, type CameraAdjust } from './camera-adjust';
 
 export type Motion = 'swing' | 'vertigo';
@@ -13,6 +14,10 @@ export interface Settings {
   readonly motion: Motion;
   /** Beats per vertigo push and pull. */
   readonly vertigoBeats: number;
+  /** Zolly: how far the camera turns about its axis during a vertigo cycle, degrees each way. */
+  readonly rollDeg: number;
+  /** Zoom punch on every beat, as a crop fraction (0 = off). */
+  readonly punch: number;
   readonly bpm: number;
   readonly moveFraction: number;
   readonly easePower: number;
@@ -34,6 +39,8 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   motion: 'swing',
   vertigoBeats: 8,
+  rollDeg: 25,
+  punch: 0.12,
   bpm: DEFAULTS.bpm,
   moveFraction: DEFAULTS.moveFraction,
   easePower: DEFAULTS.easePower,
@@ -73,6 +80,8 @@ export function sanitize(raw: unknown): Settings {
   return {
     motion: oneOf(r.motion, MOTIONS, d.motion),
     vertigoBeats: Math.round(num(r.vertigoBeats, 4, 32, d.vertigoBeats) / 2) * 2,
+    rollDeg: Math.round(num(r.rollDeg, 0, MAX_ROLL_DEG, d.rollDeg)),
+    punch: Math.round(num(r.punch, 0, MAX_PUNCH, d.punch) * 100) / 100,
     // Two decimals: a detected song tempo like 123.47 must not drift by rounding.
     bpm: Math.round(num(r.bpm, MIN_BPM, MAX_BPM, d.bpm) * 100) / 100,
     moveFraction: num(r.moveFraction, 0.2, 1, d.moveFraction),

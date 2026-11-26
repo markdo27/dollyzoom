@@ -7,6 +7,7 @@ import { SCENES, SCENE_IDS, type SceneDef, type SceneId } from './scenes';
 import { beatLength, bpmFromTaps, paletteAt, swingAt, trainZAt, vertigoAt, MAX_BPM, MIN_BPM } from './timeline';
 import { loadSettings, sanitize, saveSettings, type Motion, type Settings } from './settings';
 import { downloadBlob, startRecording, type Recording } from './recorder';
+import { punchAt, rollAt, zoomFrustum } from './lens-fx';
 import { NEUTRAL_ADJUST, adjustFraming, vertigoFraming, type CameraAdjust } from './camera-adjust';
 import { attachCameraControls, type DragMode } from './camera-controls';
 import { createMusicEngine, type MusicKind } from './audio/engine';
@@ -238,7 +239,10 @@ function renderAt(b: number): void {
   view.setColors(blendPalettes(PALETTES[blend.from], PALETTES[blend.to], blend.t));
   view.setMoverZ(moverZ);
   view.setSubject(vertigo, b);
-  view.render(pose);
+  // Lens tricks: the punch only runs with the clock, so a paused frame shows the plain framing.
+  const punch = playing ? punchAt(b, settings.punch) : 1;
+  const roll = vertigo ? rollAt(mix, settings.rollDeg) : 0;
+  view.render({ ...pose, frustum: zoomFrustum(pose.frustum, punch) }, roll);
   if (playing && swing.beat !== lastBeat) {
     lastBeat = swing.beat;
     beatDot.classList.add('on');
@@ -353,6 +357,8 @@ function syncControls(): void {
   setRange('camVx', cam.vx, tilt(cam.vx));
   setRange('camVy', cam.vy, tilt(cam.vy));
   setRange('vertigoBeats', s.vertigoBeats, `${s.vertigoBeats} nhịp`);
+  setRange('rollDeg', s.rollDeg, s.rollDeg > 0 ? `±${s.rollDeg}°` : 'tắt');
+  setRange('punch', s.punch, s.punch > 0 ? `${Math.round(s.punch * 100)}%` : 'tắt');
   const vertigo = s.motion === 'vertigo';
   $('modeSwing').setAttribute('aria-pressed', String(!vertigo));
   $('modeVertigo').setAttribute('aria-pressed', String(vertigo));
@@ -458,6 +464,8 @@ function bind(): void {
   onRange('maxFov', 'maxFov');
   manual.addEventListener('input', syncControls);
   onRange('vertigoBeats', 'vertigoBeats');
+  onRange('rollDeg', 'rollDeg');
+  onRange('punch', 'punch');
   const setMotion = (motion: Motion): void => update({ motion });
   $('modeSwing').addEventListener('click', () => setMotion('swing'));
   $('modeVertigo').addEventListener('click', () => setMotion('vertigo'));

@@ -28,4 +28,11 @@ describe('settings', () => {
     expect(s.bpm).toBe(240);
     expect(s.maxFov).toBeGreaterThanOrEqual(30);
   });
+  test('clamps the lens tricks and keeps them on by default', () => {
+    expect(DEFAULT_SETTINGS.punch).toBeGreaterThan(0);
+    expect(DEFAULT_SETTINGS.rollDeg).toBeGreaterThan(0);
+    const s = sanitize({ punch: 3, rollDeg: -20 });
+    expect(s.punch).toBe(0.4);
+    expect(s.rollDeg).toBe(0);
+  });
 });
