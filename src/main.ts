@@ -1,0 +1,479 @@
+import './style.css';
+import { cameraPose, type Bounds } from './camera-math';
+import { DEFAULTS, OUTPUTS, type Aspect } from './config';
+import { PALETTES, blendPalettes } from './palette';
+import { createSceneView } from './scene';
+import { SCENES, SCENE_IDS, type SceneDef, type SceneId } from './scenes';
+import { beatLength, bpmFromTaps, paletteAt, swingAt, trainZAt, MAX_BPM, MIN_BPM } from './timeline';
+import { loadSettings, sanitize, saveSettings, type Settings } from './settings';
+import { downloadBlob, startRecording, type Recording } from './recorder';
+import { NEUTRAL_ADJUST, adjustFraming, type CameraAdjust } from './camera-adjust';
+import { attachCameraControls, type DragMode } from './camera-controls';
+import { createMusicEngine, type MusicKind } from './audio/engine';
+
+const $ = <T extends HTMLElement>(id: string): T => {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Missing element #${id}`);
+  return el as T;
+};
+
+const canvas = $<HTMLCanvasElement>('canvas');
+const viewport = $('viewport');
+const stage = $('stage');
+const statusEl = $('status');
+const beatDot = $('beat');
+const playBtn = $<HTMLButtonElement>('play');
+const manualWrap = $('manualWrap');
+const manual = $<HTMLInputElement>('manual');
+const musicSelect = $<HTMLSelectElement>('music');
+const musicFile = $<HTMLInputElement>('musicFile');
+
+/** Blocked storage (sandboxed iframe, strict privacy) throws on access; the app runs without it. */
+const storage: Storage | null = (() => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+})();
+
+let settings: Settings = storage ? loadSettings(storage) : sanitize(null);
+let playing = true;
+/** The clock counts beats; with music on it is read from the music position instead of the frame timer. */
+let beats = 0;
+let lastFrame = performance.now();
+let lastBeat = -1;
+let lastMix = 0;
+let taps: number[] = [];
+let dragMode: DragMode = 'move';
+let musicChoice: MusicKind = 'synth';
+let volume = 0.8;
+let songText = '';
+let recording: { rec: Recording; endBeat: number; endAt: number; name: string } | null = null;
+
+const view = createSceneView(canvas);
+const music = createMusicEngine();
+
+const scene = (): SceneDef => SCENES[settings.scene];
+const camera = (): CameraAdjust => settings.cameras[settings.scene];
+const framing = () => adjustFraming(scene().framings[settings.aspect], camera());
+
+function setStatus(text: string, isError = false): void {
+  statusEl.textContent = text;
+  statusEl.classList.toggle('error', isError);
+}
+
+const errorText = (err: unknown, fallback: string): string => (err instanceof Error ? err.message : fallback);
+
+function update(patch: Partial<Settings>): void {
+  const before = settings;
+  settings = sanitize({ ...settings, ...patch });
+  if (storage) saveSettings(storage, settings);
+  if (settings.scene !== before.scene) view.setScene(scene());
+  if (settings.aspect !== before.aspect) layout();
+  if (settings.bpm !== before.bpm) music.retempo(settings.bpm, beats);
+  syncControls();
+}
+
+function setCamera(next: CameraAdjust): void {
+  update({ cameras: { ...settings.cameras, [settings.scene]: next } });
+}
+
+// ---- Beat clock and music -------------------------------------------------------------------
+
+/** Music time (seconds) at which the picture shows `b` beats. */
+const secondsFor = (b: number): number => b * beatLength(settings.bpm) + music.beatOffset() + settings.syncMs / 1000;
+
+/** Loads the chosen music if it is not loaded yet. Must run inside a user gesture the first time. */
+async function ensureMusic(): Promise<void> {
+  if (musicChoice === 'synth' && music.kind() !== 'synth') await music.useSynth(settings.bpm);
+}
+
+async function playMusicAt(b: number): Promise<void> {
+  try {
+    await ensureMusic();
+    if (music.kind() !== 'none') await music.play(secondsFor(b));
+  } catch (err) {
+    setStatus(errorText(err, 'Không phát được nhạc.'), true);
+  }
+}
+
+/** Browsers only allow sound after a tap or key press; the first one starts the music. */
+function unlockAudioOnce(): void {
+  const events = ['pointerup', 'touchend', 'click', 'keydown'] as const;
+  const start = (): void => {
+    if (musicChoice !== 'synth' || music.isPlaying() || !playing) {
+      if (music.isPlaying() || musicChoice !== 'synth') events.forEach((n) => document.removeEventListener(n, start, true));
+      return;
+    }
+    void playMusicAt(beats).then(() => {
+      if (music.isPlaying()) {
+        events.forEach((n) => document.removeEventListener(n, start, true));
+        setStatus('Nhạc đang phát.');
+      }
+    });
+  };
+  events.forEach((n) => document.addEventListener(n, start, true));
+}
+
+async function chooseMusic(kind: MusicKind): Promise<void> {
+  if (kind === 'file') {
+    // The song stays on this device: it is decoded in the browser and never uploaded.
+    musicFile.click();
+    syncControls();
+    return;
+  }
+  musicChoice = kind;
+  if (kind === 'none') {
+    music.useNone();
+    songText = '';
+    setStatus('Đã tắt nhạc.');
+  } else {
+    await music.useSynth(settings.bpm);
+    if (playing) await playMusicAt(beats);
+    setStatus(`Trống điện tử theo ${settings.bpm} BPM.`);
+  }
+  syncControls();
+}
+
+async function loadSong(file: File): Promise<void> {
+  setStatus('Đang đọc bài và bắt nhịp...');
+  try {
+    const info = await music.useFile(file);
+    musicChoice = 'file';
+    beats = 0;
+    lastBeat = -1;
+    update({ bpm: Math.min(MAX_BPM, Math.max(MIN_BPM, info.bpm)) });
+    const sure = info.confidence >= 0.15 ? '' : ' Nhịp chưa rõ, thử ÷2, ×2 hoặc gõ nhịp.';
+    songText = `${info.name}: ${settings.bpm} BPM, phách đầu ở ${info.offset.toFixed(2)} s.`;
+    if (playing) await music.play(0);
+    setStatus(`Đã bắt nhịp: ${settings.bpm} BPM.${sure}`, sure !== '');
+  } catch (err) {
+    setStatus(errorText(err, 'Không đọc được bài nhạc.'), true);
+  } finally {
+    musicFile.value = '';
+    syncControls();
+  }
+}
+
+function scaleTempo(factor: number): void {
+  const bpm = settings.bpm * factor;
+  if (bpm < MIN_BPM || bpm > MAX_BPM) {
+    setStatus(`BPM phải nằm trong ${MIN_BPM} đến ${MAX_BPM}.`, true);
+    return;
+  }
+  update({ bpm });
+  setStatus(`Đổi nhịp thành ${settings.bpm} BPM.`);
+}
+
+// ---- Rendering ------------------------------------------------------------------------------
+
+function fitViewport(): void {
+  const out = OUTPUTS[settings.aspect];
+  const box = stage.getBoundingClientRect();
+  const pad = box.width < 600 ? 20 : 48;
+  const availW = Math.max(100, box.width - pad);
+  const availH = Math.max(100, box.height - pad);
+  const scale = Math.min(availW / out.width, availH / out.height);
+  viewport.style.width = `${Math.floor(out.width * scale)}px`;
+  viewport.style.height = `${Math.floor(out.height * scale)}px`;
+}
+
+function layout(): void {
+  const out = OUTPUTS[settings.aspect];
+  view.setSize(out.width, out.height);
+  fitViewport();
+}
+
+function renderAt(b: number): void {
+  const def = scene();
+  const t = b * beatLength(settings.bpm);
+  const swing = swingAt(t, { bpm: settings.bpm, moveFraction: settings.moveFraction, easePower: settings.easePower });
+  const mix = playing ? swing.mix : Number(manual.value);
+  lastMix = mix;
+  const shot = settings.shots ? def.shots[swing.shotIndex % def.shots.length] : def.shots[0];
+  const f = framing();
+  const adj = camera();
+  const mover = def.mover;
+  const moverZ = mover ? (settings.train ? trainZAt(b, mover.trip) : mover.trip.stopZ) : null;
+  const [x0, x1, y0, y1, z0, z1] = def.bounds;
+  const bounds: Bounds =
+    mover && moverZ !== null
+      ? [x0, x1, y0, y1, Math.min(z0, moverZ - mover.length), Math.max(z1, moverZ + 0.5)]
+      : [x0, x1, y0, y1, z0, z1];
+  const pose = cameraPose({
+    mix,
+    minFovDeg: settings.minFov,
+    maxFovDeg: settings.maxFov,
+    halfHeight: f.halfHeight,
+    centre: f.centre,
+    shot,
+    bounds,
+    turn: { yaw: adj.yaw, pitch: adj.pitch },
+  });
+  const blend = paletteAt(b, {
+    everyBeats: settings.paletteEvery,
+    fadeBeats: DEFAULTS.paletteFade,
+    count: PALETTES.length,
+    start: settings.palette,
+  });
+  view.setColors(blendPalettes(PALETTES[blend.from], PALETTES[blend.to], blend.t));
+  view.setMoverZ(moverZ);
+  view.render(pose);
+  if (playing && swing.beat !== lastBeat) {
+    lastBeat = swing.beat;
+    beatDot.classList.add('on');
+    requestAnimationFrame(() => beatDot.classList.remove('on'));
+  }
+}
+
+function frame(now: number): void {
+  const dt = Math.min(0.1, (now - lastFrame) / 1000);
+  lastFrame = now;
+  if (playing) {
+    // A recording takes the audio before the speaker delay, so it lines the picture up with that.
+    const pos = music.position(!recording);
+    beats = pos !== null ? (pos - music.beatOffset() - settings.syncMs / 1000) / beatLength(settings.bpm) : beats + dt / beatLength(settings.bpm);
+  }
+  renderAt(beats);
+  // A song shorter than the clip loops back to its start, so the clip also ends on wall time.
+  if (recording && (beats >= recording.endBeat || now >= recording.endAt)) void finishRecording();
+  requestAnimationFrame(frame);
+}
+
+// ---- Recording ------------------------------------------------------------------------------
+
+/** While recording, every control is locked so the clip keeps the length and tempo it started with. */
+function setLocked(locked: boolean): void {
+  document
+    .querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('.panel button, .panel input, .panel select')
+    .forEach((el) => {
+      el.disabled = locked;
+    });
+}
+
+async function finishRecording(): Promise<void> {
+  if (!recording) return;
+  const { rec, name } = recording;
+  recording = null;
+  try {
+    const { blob, ext } = await rec.stop();
+    downloadBlob(blob, `${name}.${ext}`);
+    setStatus(`Đã ghi xong, ${(blob.size / 1e6).toFixed(1)} MB.`);
+  } catch (err) {
+    setStatus(errorText(err, 'Ghi video thất bại.'), true);
+  } finally {
+    setLocked(false);
+    syncControls();
+  }
+}
+
+async function startRecord(): Promise<void> {
+  if (recording) return;
+  try {
+    if (!playing) setPlaying(true, false);
+    beats = 0;
+    lastBeat = -1;
+    await playMusicAt(0);
+    const withAudio = music.kind() !== 'none' ? music.stream() : null;
+    const rec = startRecording(canvas, 60, withAudio);
+    const seconds = settings.recordBeats * beatLength(settings.bpm);
+    recording = {
+      rec,
+      endBeat: settings.recordBeats,
+      endAt: performance.now() + seconds * 1000 + 500,
+      name: `dolly-swing-${settings.scene}-${settings.bpm}bpm-${settings.aspect.replace(':', 'x')}`,
+    };
+    setLocked(true);
+    setStatus(`Đang ghi ${settings.recordBeats} nhịp${withAudio ? ' kèm nhạc' : ''}...`);
+  } catch (err) {
+    setStatus(errorText(err, 'Không bắt đầu ghi được.'), true);
+  }
+}
+
+// ---- Controls -------------------------------------------------------------------------------
+
+function setPlaying(next: boolean, withMusic = true): void {
+  playing = next;
+  if (!next) {
+    manual.value = String(lastMix);
+    music.pause();
+  } else if (withMusic) {
+    void playMusicAt(beats);
+  }
+  syncControls();
+}
+
+function restart(): void {
+  beats = 0;
+  lastBeat = -1;
+  if (playing && music.isPlaying()) void music.play(secondsFor(0));
+}
+
+function syncControls(): void {
+  const s = settings;
+  const cam = camera();
+  const def = scene();
+  const setRange = (id: string, value: number, text: string): void => {
+    $<HTMLInputElement>(id).value = String(value);
+    $(`${id}Out`).textContent = text;
+  };
+  const metres = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(1)} m`;
+  const degrees = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(1)}°`;
+  setRange('bpm', s.bpm, String(s.bpm));
+  setRange('move', s.moveFraction, `${Math.round(s.moveFraction * 100)}%`);
+  setRange('ease', s.easePower, s.easePower.toFixed(1));
+  setRange('minFov', s.minFov, `${s.minFov.toFixed(1)}°`);
+  setRange('maxFov', s.maxFov, `${s.maxFov}°`);
+  setRange('sync', s.syncMs, `${s.syncMs > 0 ? '+' : ''}${s.syncMs} ms`);
+  setRange('volume', volume, `${Math.round(volume * 100)}%`);
+  setRange('camX', cam.x, metres(cam.x));
+  setRange('camY', cam.y, metres(cam.y));
+  setRange('camZ', cam.z, metres(cam.z));
+  setRange('camFrame', cam.frame, `${Math.round(cam.frame * 100)}%`);
+  setRange('camYaw', cam.yaw, degrees(cam.yaw));
+  setRange('camPitch', cam.pitch, degrees(cam.pitch));
+  $('manualOut').textContent = `${Math.round(Number(manual.value) * 100)}%`;
+  $<HTMLInputElement>('shots').checked = s.shots;
+  const train = $<HTMLInputElement>('train');
+  train.checked = s.train;
+  train.closest('label')?.classList.toggle('hidden', !def.mover);
+  $('moverLabel').textContent = def.mover?.label ?? '';
+  $<HTMLSelectElement>('scene').value = s.scene;
+  $<HTMLSelectElement>('palette').value = String(s.palette);
+  $<HTMLSelectElement>('paletteEvery').value = String(s.paletteEvery);
+  $<HTMLSelectElement>('aspect').value = s.aspect;
+  $<HTMLSelectElement>('recordBeats').value = String(s.recordBeats);
+  musicSelect.value = musicChoice;
+  $('songWrap').classList.toggle('hidden', musicChoice !== 'file');
+  $('songInfo').textContent = songText;
+  $('pick').textContent = songText ? 'Đổi bài' : 'Chọn bài';
+  $('modeMove').setAttribute('aria-pressed', String(dragMode === 'move'));
+  $('modeTurn').setAttribute('aria-pressed', String(dragMode === 'turn'));
+  playBtn.textContent = playing ? 'Dừng' : 'Chạy';
+  manualWrap.classList.toggle('hidden', playing);
+}
+
+function tap(): void {
+  const now = performance.now() / 1000;
+  taps = [...taps.slice(-7), now];
+  const bpm = bpmFromTaps(taps);
+  if (bpm === null) return;
+  update({ bpm });
+  // With a song playing, the tap also marks where the beat falls.
+  const pos = music.position();
+  if (music.kind() === 'file' && pos !== null) {
+    const len = beatLength(settings.bpm);
+    const offset = (((pos - settings.syncMs / 1000) % len) + len) % len;
+    music.setSongGrid({ bpm: settings.bpm, offset });
+  }
+  setStatus(`Nhịp gõ: ${bpm} BPM`);
+}
+
+function bindCamera(): void {
+  const camRange = (id: string, key: keyof CameraAdjust): void => {
+    $<HTMLInputElement>(id).addEventListener('input', (e) =>
+      setCamera({ ...camera(), [key]: Number((e.target as HTMLInputElement).value) }),
+    );
+  };
+  camRange('camX', 'x');
+  camRange('camY', 'y');
+  camRange('camZ', 'z');
+  camRange('camFrame', 'frame');
+  camRange('camYaw', 'yaw');
+  camRange('camPitch', 'pitch');
+  $('camReset').addEventListener('click', () => setCamera(NEUTRAL_ADJUST));
+  $('modeMove').addEventListener('click', () => {
+    dragMode = 'move';
+    syncControls();
+  });
+  $('modeTurn').addEventListener('click', () => {
+    dragMode = 'turn';
+    syncControls();
+  });
+  attachCameraControls({
+    element: canvas,
+    get: () => ({ adjust: camera(), halfHeight: framing().halfHeight }),
+    set: setCamera,
+    mode: () => dragMode,
+    enabled: () => recording === null,
+  });
+}
+
+function bindMusic(): void {
+  musicSelect.addEventListener('change', () => void chooseMusic(musicSelect.value as MusicKind));
+  musicFile.addEventListener('change', () => {
+    const file = musicFile.files?.[0];
+    if (file) void loadSong(file);
+  });
+  $('pick').addEventListener('click', () => musicFile.click());
+  $('half').addEventListener('click', () => scaleTempo(0.5));
+  $('double').addEventListener('click', () => scaleTempo(2));
+  $<HTMLInputElement>('volume').addEventListener('input', (e) => {
+    volume = Number((e.target as HTMLInputElement).value);
+    music.setVolume(volume);
+    syncControls();
+  });
+  $<HTMLInputElement>('sync').addEventListener('input', (e) => update({ syncMs: Number((e.target as HTMLInputElement).value) }));
+}
+
+function bind(): void {
+  const palette = $<HTMLSelectElement>('palette');
+  palette.replaceChildren(...PALETTES.map((p, i) => new Option(p.name, String(i))));
+  $<HTMLSelectElement>('scene').replaceChildren(...SCENE_IDS.map((id) => new Option(SCENES[id].name, id)));
+  const onRange = (id: string, key: keyof Settings): void => {
+    $<HTMLInputElement>(id).addEventListener('input', (e) => update({ [key]: Number((e.target as HTMLInputElement).value) }));
+  };
+  onRange('bpm', 'bpm');
+  onRange('move', 'moveFraction');
+  onRange('ease', 'easePower');
+  onRange('minFov', 'minFov');
+  onRange('maxFov', 'maxFov');
+  manual.addEventListener('input', syncControls);
+  $<HTMLInputElement>('shots').addEventListener('change', (e) => update({ shots: (e.target as HTMLInputElement).checked }));
+  $<HTMLInputElement>('train').addEventListener('change', (e) => update({ train: (e.target as HTMLInputElement).checked }));
+  $<HTMLSelectElement>('scene').addEventListener('change', (e) => update({ scene: (e.target as HTMLSelectElement).value as SceneId }));
+  palette.addEventListener('change', () => update({ palette: Number(palette.value) }));
+  $<HTMLSelectElement>('paletteEvery').addEventListener('change', (e) => update({ paletteEvery: Number((e.target as HTMLSelectElement).value) }));
+  $<HTMLSelectElement>('aspect').addEventListener('change', (e) => update({ aspect: (e.target as HTMLSelectElement).value as Aspect }));
+  $<HTMLSelectElement>('recordBeats').addEventListener('change', (e) => update({ recordBeats: Number((e.target as HTMLSelectElement).value) }));
+  playBtn.addEventListener('click', () => setPlaying(!playing));
+  $('restart').addEventListener('click', restart);
+  $('tap').addEventListener('click', tap);
+  $('record').addEventListener('click', () => void startRecord());
+  bindCamera();
+  bindMusic();
+  window.addEventListener('resize', fitViewport);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && recording) {
+      // rAF stops in a hidden tab, so the clip would freeze; cut it short instead of saving a broken one.
+      const { rec } = recording;
+      recording = null;
+      rec.stop().catch(() => undefined);
+      setLocked(false);
+      setStatus('Đã huỷ ghi vì tab bị ẩn. Giữ tab mở trong lúc ghi.', true);
+    }
+  });
+  window.addEventListener('keydown', (e) => {
+    const target = e.target as HTMLElement;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || recording) return;
+    if (target.closest('button, select, input, textarea')) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      setPlaying(!playing);
+    } else if (e.code === 'KeyT') {
+      tap();
+    }
+  });
+}
+
+view.setScene(scene());
+bind();
+syncControls();
+layout();
+unlockAudioOnce();
+setStatus('Chạm vào hình hoặc bấm nút bất kỳ để bật nhạc.');
+requestAnimationFrame((now) => {
+  lastFrame = now;
+  frame(now);
+});

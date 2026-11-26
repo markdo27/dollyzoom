@@ -1,0 +1,101 @@
+// User settings: defaults, validation of anything read back from localStorage.
+import { DEFAULTS, type Aspect } from './config';
+import { MAX_BPM, MIN_BPM } from './timeline';
+import { PALETTES } from './palette';
+import { SCENE_IDS, type SceneId } from './scenes/ids';
+import { sanitizeAdjust, type CameraAdjust } from './camera-adjust';
+
+export interface Settings {
+  readonly bpm: number;
+  readonly moveFraction: number;
+  readonly easePower: number;
+  readonly minFov: number;
+  readonly maxFov: number;
+  readonly shots: boolean;
+  readonly palette: number;
+  readonly paletteEvery: number;
+  readonly train: boolean;
+  readonly aspect: Aspect;
+  readonly recordBeats: number;
+  readonly scene: SceneId;
+  /** Camera placement per scene. */
+  readonly cameras: Readonly<Record<SceneId, CameraAdjust>>;
+  /** Shifts the picture against the music, milliseconds (positive = picture later). */
+  readonly syncMs: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  bpm: DEFAULTS.bpm,
+  moveFraction: DEFAULTS.moveFraction,
+  easePower: DEFAULTS.easePower,
+  minFov: DEFAULTS.minFov,
+  maxFov: DEFAULTS.maxFov,
+  shots: true,
+  palette: 0,
+  paletteEvery: DEFAULTS.paletteEvery,
+  train: true,
+  aspect: '16:9',
+  recordBeats: DEFAULTS.recordBeats,
+  scene: 'street',
+  cameras: sanitizeCameras(null),
+  syncMs: 0,
+};
+
+function sanitizeCameras(raw: unknown): Record<SceneId, CameraAdjust> {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries(SCENE_IDS.map((id) => [id, sanitizeAdjust(r[id])])) as Record<SceneId, CameraAdjust>;
+}
+
+const ASPECTS: readonly Aspect[] = ['16:9', '9:16', '1:1'];
+const PALETTE_STEPS = [0, 4, 8, 16];
+const RECORD_STEPS = [8, 16, 32];
+
+const num = (v: unknown, lo: number, hi: number, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+
+const oneOf = <T>(v: unknown, allowed: readonly T[], fallback: T): T =>
+  allowed.includes(v as T) ? (v as T) : fallback;
+
+/** Accepts anything (parsed JSON, null, garbage) and returns a valid Settings. */
+export function sanitize(raw: unknown): Settings {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const d = DEFAULT_SETTINGS;
+  const minFov = num(r.minFov, 0.5, 20, d.minFov);
+  return {
+    // Two decimals: a detected song tempo like 123.47 must not drift by rounding.
+    bpm: Math.round(num(r.bpm, MIN_BPM, MAX_BPM, d.bpm) * 100) / 100,
+    moveFraction: num(r.moveFraction, 0.2, 1, d.moveFraction),
+    easePower: num(r.easePower, 1, 8, d.easePower),
+    minFov,
+    maxFov: num(r.maxFov, Math.max(30, minFov + 1), 115, d.maxFov),
+    shots: typeof r.shots === 'boolean' ? r.shots : d.shots,
+    palette: Math.round(num(r.palette, 0, PALETTES.length - 1, d.palette)),
+    paletteEvery: oneOf(r.paletteEvery, PALETTE_STEPS, d.paletteEvery),
+    train: typeof r.train === 'boolean' ? r.train : d.train,
+    aspect: oneOf(r.aspect, ASPECTS, d.aspect),
+    recordBeats: oneOf(r.recordBeats, RECORD_STEPS, d.recordBeats),
+    scene: oneOf(r.scene, SCENE_IDS, d.scene),
+    cameras: sanitizeCameras(r.cameras),
+    syncMs: Math.round(num(r.syncMs, -300, 300, d.syncMs)),
+  };
+}
+
+const KEY = 'dollyzoom.settings.v1';
+
+export function loadSettings(storage: Pick<Storage, 'getItem'>): Settings {
+  try {
+    const text = storage.getItem(KEY);
+    return sanitize(text ? JSON.parse(text) : null);
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export function saveSettings(storage: Pick<Storage, 'setItem'>, s: Settings): void {
+  try {
+    storage.setItem(KEY, JSON.stringify(s));
+  } catch (err) {
+    // Private mode or full storage: the app still works, settings just won't persist.
+    console.warn('Could not save settings', err);
+  }
+}

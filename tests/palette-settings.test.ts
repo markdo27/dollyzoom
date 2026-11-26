@@ -1,0 +1,31 @@
+import { describe, expect, test } from 'vitest';
+import { PALETTES, PALETTE_KEYS, blendPalettes, mixHex } from '../src/palette';
+import { DEFAULT_SETTINGS, loadSettings, sanitize } from '../src/settings';
+
+describe('palette', () => {
+  test('mixHex blends per channel', () => {
+    expect(mixHex(0x000000, 0xffffff, 0.5)).toBe(0x808080);
+    expect(mixHex(0xff0000, 0x0000ff, 0)).toBe(0xff0000);
+    expect(mixHex(0xff0000, 0x0000ff, 1)).toBe(0x0000ff);
+  });
+  test('every palette defines every key', () => {
+    for (const p of PALETTES) for (const k of PALETTE_KEYS) expect(typeof p.colors[k]).toBe('number');
+  });
+  test('blend at 0 equals the source palette', () => {
+    const r = blendPalettes(PALETTES[0], PALETTES[1], 0);
+    expect(r.colors).toEqual(PALETTES[0].colors);
+  });
+});
+
+describe('settings', () => {
+  test('garbage falls back to defaults', () => {
+    expect(sanitize(null)).toEqual(DEFAULT_SETTINGS);
+    expect(sanitize({ bpm: 'fast', aspect: '4:3', palette: 99 })).toEqual({ ...DEFAULT_SETTINGS, palette: PALETTES.length - 1 });
+    expect(loadSettings({ getItem: () => '{not json' })).toEqual(DEFAULT_SETTINGS);
+  });
+  test('clamps numbers and keeps max FOV above min', () => {
+    const s = sanitize({ bpm: 999, minFov: 20, maxFov: 10 });
+    expect(s.bpm).toBe(240);
+    expect(s.maxFov).toBeGreaterThanOrEqual(30);
+  });
+});

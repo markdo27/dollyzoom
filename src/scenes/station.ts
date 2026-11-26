@@ -1,0 +1,187 @@
+// An original, procedurally built underground platform: stairs on the left, pillars, screen doors,
+// a track on the right and a train waiting down the tunnel. Units are metres; the station runs
+// from z = 0 (nearest the camera) to z = -LENGTH.
+import { PartBuilder, type BuiltPart } from '../builder';
+import type { SceneDef } from './types';
+import { hash } from './hash';
+
+const LENGTH = 96;
+const LEFT = -7.2;
+const RIGHT = 6.6;
+const FLOOR = 0;
+const CEIL = 4.2;
+const TRACK = -1.2;
+const EDGE = 1.9; // platform edge x
+const ABOVE = CEIL + 6;
+const BELOW = TRACK - 4;
+const L = LENGTH;
+
+function shell(p: PartBuilder): void {
+  p.box('floor', [LEFT, EDGE, TRACK, FLOOR, -L, 0], false);
+  // Slab, pit and ceiling run well past the platform so tall framings never see the void.
+  p.box('slab', [LEFT, EDGE, BELOW, FLOOR - 0.12, 0, 0.02]);
+  p.box('track', [EDGE, RIGHT, BELOW, TRACK, -L, 0]);
+  p.box('wall', [LEFT - 0.2, LEFT, BELOW, ABOVE, -L, 0], false);
+  p.box('tile', [RIGHT - 0.2, RIGHT, BELOW, ABOVE, -L, 0], false);
+  p.box('ceiling', [LEFT - 0.2, RIGHT, CEIL, ABOVE, -L, 0]);
+  p.box('dark', [LEFT - 0.2, RIGHT, BELOW, ABOVE, -L - 0.4, -L]);
+  // Outline where the shell meets itself.
+  for (const y of [FLOOR, CEIL]) p.line([LEFT, y, 0], [LEFT, y, -L]);
+  p.line([EDGE, FLOOR, 0], [EDGE, FLOOR, -L]);
+  p.line([EDGE, TRACK, 0], [EDGE, TRACK, -L]);
+  p.line([RIGHT - 0.2, TRACK, 0], [RIGHT - 0.2, TRACK, -L]);
+  p.line([RIGHT - 0.2, CEIL, 0], [RIGHT - 0.2, CEIL, -L]);
+}
+
+function floorTiles(p: PartBuilder): void {
+  const y = FLOOR + 0.002;
+  for (let x = -4.4; x < EDGE; x += 0.9) p.line([x, y, 0], [x, y, -L]);
+  for (let z = 0; z > -L; z -= 0.9) p.line([-4.4, y, z], [EDGE, y, z]);
+  p.box('yellow', [0.95, 1.35, FLOOR, FLOOR + 0.02, -L, 0]);
+}
+
+function track(p: PartBuilder): void {
+  for (let z = -0.3; z > -L; z -= 0.8) p.box('sleeper', [2.6, 5.6, TRACK, TRACK + 0.1, z, z - 0.26]);
+  for (const x of [3.3, 4.85]) p.box('rail', [x, x + 0.1, TRACK + 0.1, TRACK + 0.26, -L, 0]);
+}
+
+function rightWall(p: PartBuilder): void {
+  const face = RIGHT - 0.21;
+  for (let y = TRACK; y <= CEIL; y += 0.7) p.line([face, y, 0], [face, y, -L]);
+  for (let z = 0; z > -L; z -= 1.4) p.line([face, TRACK, z], [face, CEIL, z]);
+  for (let i = 0; i < L / 1.4; i++) {
+    for (let j = 0; j < 7; j++) {
+      if (hash(i, j) > 0.78) {
+        const z = -i * 1.4;
+        const y = TRACK + j * 0.7;
+        p.box('tileAlt', [face, face + 0.01, y, y + 0.7, z, z - 1.4], false);
+      }
+    }
+  }
+  p.box('accent', [face - 0.03, face, 2.3, 2.7, -L, 0]);
+}
+
+function stairs(p: PartBuilder): void {
+  const x0 = LEFT;
+  const x1 = -4.6;
+  const steps = 16;
+  const rise = (CEIL + 0.4) / steps;
+  const run = 0.34;
+  const zStart = -2.5;
+  for (let i = 0; i < steps; i++) {
+    const z = zStart - i * run;
+    p.box('stairs', [x0, x1, FLOOR, (i + 1) * rise, z, z - run]);
+  }
+  const top = zStart - steps * run;
+  p.box('wall', [x0, x1, CEIL, CEIL + 0.4, zStart, top], false);
+  // Side wall starts halfway up so the lower flight stays visible from the platform.
+  const wallStart = zStart - 7 * run;
+  p.box('wall', [x1, x1 + 0.2, FLOOR, CEIL, wallStart, -30]);
+  p.box('poster', [x1 + 0.2, x1 + 0.22, 1.2, 2.6, -12, -13.6]);
+  p.box('poster', [x1 + 0.2, x1 + 0.22, 1.2, 2.6, -22, -23.6]);
+  // Handrail following the slope.
+  p.line([x1 + 0.25, 0.9, zStart], [x1 + 0.25, 0.9 + CEIL, top]);
+}
+
+function pillars(p: PartBuilder): void {
+  for (let z = -7; z > -L + 4; z -= 11) {
+    const [a, b] = [-2.3, -1.5];
+    p.box('pillar', [a, b, FLOOR, CEIL, z, z - 0.8]);
+    p.box('accent', [a - 0.05, b + 0.05, FLOOR, FLOOR + 0.14, z + 0.05, z - 0.85]);
+    for (let k = 1; k < 5; k++) {
+      const x = a + (k * (b - a)) / 5;
+      p.line([x, FLOOR, z + 0.002], [x, CEIL, z + 0.002]);
+      const zz = z - (k * 0.8) / 5;
+      p.line([b + 0.002, FLOOR, zz], [b + 0.002, CEIL, zz]);
+    }
+    p.box('sign', [b, b + 0.03, 1.6, 2.2, z - 0.15, z - 0.65]);
+    p.box('accent', [b + 0.03, b + 0.04, 1.8, 1.9, z - 0.2, z - 0.6], false);
+  }
+}
+
+function ceiling(p: PartBuilder): void {
+  for (let z = -1; z > -L; z -= 4) p.box('beam', [LEFT, RIGHT - 0.2, CEIL - 0.3, CEIL, z, z - 0.3]);
+  for (let z = -2; z > -L; z -= 4) {
+    for (const x of [-3.2, -0.4, 2.6, 4.9]) {
+      p.box('light', [x, x + 0.16, CEIL - 0.42, CEIL - 0.34, z, z - 1.5]);
+    }
+  }
+}
+
+function hangingSign(p: PartBuilder): void {
+  const z = -4.6;
+  p.box('sign', [-1.9, 1.3, 3.05, 3.5, z, z - 0.12]);
+  p.box('yellow', [-0.1, 1.2, 3.1, 3.45, z + 0.01, z], false);
+  p.box('dark', [-1.7, 1.1, 2.65, 3.0, z - 0.02, z - 0.1]);
+  for (const x of [-1.6, 1.0]) p.line([x, 3.5, z - 0.06], [x, CEIL - 0.3, z - 0.06]);
+}
+
+function screenDoors(p: PartBuilder): void {
+  const x0 = EDGE - 0.16;
+  const x1 = EDGE - 0.06;
+  for (let z = -5; z > -L + 2; z -= 2.6) {
+    p.box('door', [x0, x1, FLOOR, 1.6, z, z - 0.3]);
+    p.box('glass', [x0 + 0.02, x1 - 0.02, 0.35, 1.45, z - 0.3, z - 2.6]);
+  }
+}
+
+function buildStation(): BuiltPart {
+  const p = new PartBuilder();
+  shell(p);
+  floorTiles(p);
+  track(p);
+  rightWall(p);
+  stairs(p);
+  pillars(p);
+  ceiling(p);
+  hangingSign(p);
+  screenDoors(p);
+  return p.build();
+}
+
+/** The train is built facing +z with its nose at z = 0; move the group to place it. */
+function buildTrain(): BuiltPart {
+  const p = new PartBuilder();
+  const [x0, x1] = [2.55, 5.65];
+  const len = 70;
+  p.box('trainBody', [x0, x1, TRACK + 0.3, 2.9, -len, 0]);
+  p.box('trainWindow', [x0 + 0.3, x1 - 0.3, 0.95, 2.4, 0, 0.03]);
+  p.line([(x0 + x1) / 2, 0.95, 0.035], [(x0 + x1) / 2, 2.4, 0.035]);
+  p.box('dark', [x0 + 0.7, x1 - 0.7, 2.47, 2.75, 0, 0.04]);
+  p.box('accent', [x0, x1, 0.25, 0.7, 0.04, -len]);
+  p.box('light', [x0 + 0.3, x0 + 0.85, -0.15, 0.12, 0, 0.05]);
+  p.box('light', [x1 - 0.85, x1 - 0.3, -0.15, 0.12, 0, 0.05]);
+  p.box('trainSkirt', [x0 + 0.05, x1 - 0.05, TRACK + 0.25, -0.35, 0, 0.12]);
+  p.box('dark', [3.75, 4.45, TRACK + 0.35, -0.6, 0.12, 0.3]);
+  // Side windows and doors on the platform side.
+  for (let z = -2; z > -len; z -= 4) {
+    p.box('trainWindow', [x0 - 0.02, x0, 1.0, 2.3, z, z - 1.6]);
+    p.boxEdges([x0 - 0.03, x0 - 0.03, TRACK + 0.4, 2.6, z - 2.2, z - 3.4]);
+  }
+  return p.build();
+}
+
+
+export const station: SceneDef = {
+  id: 'station',
+  name: 'Ga tàu điện ngầm',
+  bounds: [LEFT - 0.2, RIGHT, BELOW, ABOVE, -L - 0.4, 0],
+  build: buildStation,
+  framings: {
+    '16:9': { halfHeight: 3.3, centre: [-0.7, 1.5, -6] },
+    '9:16': { halfHeight: 4.6, centre: [1.4, 1.5, -6] },
+    '1:1': { halfHeight: 4.0, centre: [0.2, 1.5, -6] },
+  },
+  shots: [
+    { x: 0.5, y: 0.6, yaw: -2, pitch: -3 },
+    { x: -1.2, y: 0.8, yaw: 8, pitch: -4 },
+    { x: 1.6, y: 0.2, yaw: -12, pitch: 0 },
+    { x: -2.4, y: 1.0, yaw: 16, pitch: -6 },
+  ],
+  mover: {
+    label: 'Tàu vào ga rồi chạy qua',
+    build: buildTrain,
+    length: 70,
+    trip: { tripBeats: 24, farZ: -95, stopZ: -24, goneZ: 80 },
+  },
+};
