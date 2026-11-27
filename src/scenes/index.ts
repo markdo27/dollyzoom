@@ -2,6 +2,7 @@
 import { alley } from './alley';
 import { corridor } from './corridor';
 import { cybercity } from './cybercity';
+import { market } from './market';
 import { rooftop } from './rooftop';
 import { station } from './station';
 import { street } from './street';
@@ -15,6 +16,7 @@ export const SCENES: Readonly<Record<SceneId, SceneDef>> = {
   rooftop,
   alley,
   cybercity,
+  market,
 };
 
 export { SCENE_IDS, type SceneId };

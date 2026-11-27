@@ -1,7 +1,7 @@
 // Acoustic-ish melodic voices: FM electric piano, vibraphone, plucked upright bass
 // (Karplus-Strong), Harmon-muted horn and a filtered saw stab. Notes write into a stereo bus and,
 // optionally, into a mono effect send.
-import { midiHz, rng, sinCycle, Svf, type Bus, type Samples } from './dsp';
+import { fadeOutTail, midiHz, rng, sinCycle, Svf, tailFadeSamples, type Bus, type Samples } from './dsp';
 
 export interface NoteOut {
   readonly bus: Bus;
@@ -40,6 +40,7 @@ export function rhodesShot(sr: number, midi: number, seconds: number, vel: numbe
     idx = 0.25 + (idx - 0.25) * idxDecay;
     tine *= tineDecay;
   }
+  fadeOutTail(out, sr);
   return out;
 }
 
@@ -98,16 +99,21 @@ export function uprightNote(o: NoteOut, start: number, sr: number, midi: number,
   const rnd = rng(seed);
   // Soft excitation: low-passed noise blended with a half-sine pluck shape.
   let lp = 0;
+  let mean = 0;
   for (let i = 0; i < period; i++) {
     lp += 0.25 * (rnd() - lp);
     line[i] = lp * 1.6 + 0.8 * Math.sin((Math.PI * i) / period);
+    mean += line[i] / period;
   }
+  // The string loop keeps whatever DC the pluck starts with; a zero-mean pluck keeps it centred.
+  for (let i = 0; i < period; i++) line[i] -= mean;
   const body = new Svf(820, 0.8, sr);
   const ringOut = seconds + 0.08;
   const n = Math.min(len, Math.floor(ringOut * sr));
   const off = Math.floor(seconds * sr);
   const loss = 0.996;
   const dampLoss = 0.93;
+  const fade = tailFadeSamples(n, sr);
   let j = 0;
   let prev = 0;
   for (let i = 0; i < n; i++) {
@@ -118,7 +124,7 @@ export function uprightNote(o: NoteOut, start: number, sr: number, midi: number,
     j = j + 1 === period ? 0 : j + 1;
     const t = i / sr;
     const thump = t < 0.05 ? Math.sin(2 * Math.PI * f * t) * (1 - t / 0.05) * 0.5 : 0;
-    const v = (body.run(cur) + thump) * gain * Math.min(1, i / (0.0015 * sr));
+    const v = (body.run(cur) + thump) * gain * Math.min(1, i / (0.0015 * sr), (n - i) / fade);
     const at = wrapIdx(start + i, len);
     o.bus.l[at] += v * 0.7071;
     o.bus.r[at] += v * 0.7071;

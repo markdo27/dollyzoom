@@ -74,6 +74,7 @@ const TILT_SHIFT_DEFAULTS: Readonly<Record<SceneId, number>> = {
   rooftop: 0,
   alley: 0,
   cybercity: 0,
+  market: 0,
 };
 
 function sanitizeTiltShift(raw: unknown): Record<SceneId, number> {

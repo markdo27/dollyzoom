@@ -31,7 +31,16 @@ export function panGains(pan: number): readonly [number, number] {
   return [Math.cos(a), Math.sin(a)];
 }
 
-/** Adds a mono sample stream into a stereo bus with pan, wrapping seamlessly past the loop end. */
+/** Length of the fade every voice and one-shot gets at its end, seconds (a hard cut clicks). */
+export const TAIL_FADE_SECONDS = 0.004;
+
+/** Samples of end fade for a sound of `n` samples: TAIL_FADE_SECONDS, at most a quarter of it. */
+export const tailFadeSamples = (n: number, sr: number): number => Math.max(1, Math.min(Math.floor(n / 4), Math.round(TAIL_FADE_SECONDS * sr)));
+
+/**
+ * Adds a mono sample stream into a stereo bus with pan, wrapping seamlessly past the loop end.
+ * The last few milliseconds fade out, so a voice whose envelope has not decayed never clicks.
+ */
 export function addStereo(
   out: Bus,
   start: number,
@@ -44,20 +53,33 @@ export function addStereo(
   const n = Math.min(len, Math.floor(seconds * sr));
   const gl = Math.cos(((pan + 1) * Math.PI) / 4);
   const gr = Math.sin(((pan + 1) * Math.PI) / 4);
+  const fade = tailFadeSamples(n, sr);
+  const fadeFrom = n - fade;
   for (let i = 0; i < n; i++) {
-    const v = fn(i / sr);
+    const v = i < fadeFrom ? fn(i / sr) : fn(i / sr) * ((n - i) / fade);
     const idx = (start + i) % len;
     out.l[idx] += v * gl;
     out.r[idx] += v * gr;
   }
 }
 
-/** Renders a one-shot sound once, so a drum hit can be stamped many times without re-synthesis. */
+/**
+ * Renders a one-shot sound once, so a drum hit can be stamped many times without re-synthesis.
+ * The end fades out over TAIL_FADE_SECONDS so a hit that is still ringing never clicks off.
+ */
 export function oneShot(sr: number, seconds: number, fn: (t: number, i: number) => number): Samples {
   const n = Math.max(1, Math.floor(seconds * sr));
   const s = new Float32Array(n);
   for (let i = 0; i < n; i++) s[i] = fn(i / sr, i);
+  fadeOutTail(s, sr);
   return s;
+}
+
+/** Fades the last TAIL_FADE_SECONDS of a mono sound to zero, in place. */
+export function fadeOutTail(s: Samples, sr: number): void {
+  const n = s.length;
+  const fade = tailFadeSamples(n, sr);
+  for (let i = n - fade; i < n; i++) s[i] *= (n - i) / fade;
 }
 
 /** Mixes a pre-rendered mono one-shot into a bus with gain and pan, wrapping past the loop end. */
@@ -76,6 +98,14 @@ export function stamp(out: Bus, sample: Samples, start: number, gain: number, pa
   for (let i = first; i < n; i++) {
     out.l[i - first] += sample[i] * a;
     out.r[i - first] += sample[i] * b;
+  }
+}
+
+/** Scales a whole bus in place (per-track stem balance). */
+export function scaleBus(bus: Bus, gain: number): void {
+  for (let i = 0; i < bus.l.length; i++) {
+    bus.l[i] *= gain;
+    bus.r[i] *= gain;
   }
 }
 

@@ -74,6 +74,8 @@ export const GRADE_SHADER = {
     selective: { value: 0 },
     seed: { value: 0 },
     halation: { value: 1 },
+    halationFloor: { value: 0 },
+    shoulder: { value: 0.9 },
     curve: { value: 1 },
     exposure: { value: 0 },
     saturation: { value: 1 },
@@ -101,6 +103,8 @@ export const GRADE_SHADER = {
     uniform float selective;
     uniform float seed;
     uniform float halation;
+    uniform float halationFloor;
+    uniform float shoulder;
     uniform float curve;
     uniform float exposure;
     uniform float saturation;
@@ -151,8 +155,8 @@ export const GRADE_SHADER = {
           vec2 dir = vec2(cos(a), sin(a));
           vec3 s1 = texture2D(tDiffuse, vUv + r1 * dir).rgb;
           vec3 s2 = texture2D(tDiffuse, vUv + r2 * dir).rgb;
-          glowInner += max(vec3(0.0), s1 - 0.68);
-          glowOuter += max(vec3(0.0), s2 - 0.72);
+          glowInner += max(vec3(0.0), s1 - (0.68 + halationFloor));
+          glowOuter += max(vec3(0.0), s2 - (0.72 + halationFloor));
           if (selective > 0.5) {
             redHalo += redness(s1) * 0.65 + redness(s2) * 0.35;
           }
@@ -172,8 +176,17 @@ export const GRADE_SHADER = {
         redHalo += redness(ghostCol) * echo * 1.4;
       }
 
-      // Exposure, then black and white (or the colour saturation for colour palettes).
+      // Exposure, then a highlight shoulder: bloom, halation, beams and the ghost can pile up past
+      // white. Instead of a hard clip the brightest channel rolls off exponentially above the knee
+      // (hue kept), so halos keep a gradient and lit shapes stay readable inside them.
       c *= exp2(exposure);
+      float peak = max(c.r, max(c.g, c.b));
+      if (peak > shoulder) {
+        float room = 1.0 - shoulder;
+        c *= (shoulder + room * (1.0 - exp(-(peak - shoulder) / room))) / peak;
+      }
+
+      // Black and white (or the colour saturation for colour palettes).
       float l = dot(c, LUMA);
       c = mix(mix(vec3(l), c, saturation), vec3(l), mono);
 

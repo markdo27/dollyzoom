@@ -2,7 +2,8 @@
 // - Tilt-shift miniature: a sharp band across the middle, blur growing toward the top and bottom,
 //   plus a little extra colour and contrast so the set reads as a toy model. The blur curve
 //   matches tiltBlurAt in src/lens-fx.ts.
-// - Bloom: three's UnrealBloomPass on the linear frame, strength from the Post Process tab.
+// - Bloom: three's UnrealBloomPass on the linear frame; the slider goes through the eased curves in
+//   src/post-curves.ts (strength, threshold, knee, radius, halation, highlight shoulder).
 // - Grade: high-contrast 35mm monochrome for the noir palettes (or a colour grade when the tab
 //   asks for it) with film halation, grain, scratches, gate flicker, vignette, split tone,
 //   paper texture, lens fringing, motion trails, the twisted beat ghost (noirEchoAt) and
@@ -18,6 +19,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { NOIR_MAX_ECHO, TILT_MAX_BLUR } from './lens-fx';
 import { BLEED_SHADER, BLUR_SHADER, ECHO_ZOOM_MIN, GRADE_SHADER, INK_SHADER } from './post-shaders';
 import { DEFAULT_POST, TONES, type PostSettings } from './post-settings';
+import { BLOOM_RADIUS, BLOOM_STRENGTH, BLOOM_THRESHOLD, bloomResponse, shoulderKnee } from './post-curves';
 import { bakeNoiseTile, NOISE_TILE } from './noise-tex';
 
 export interface PostLook {
@@ -50,10 +52,6 @@ const MINI_CONTRAST = 0.1;
 const MSAA_SAMPLES = 4;
 /** The beat ghost grows by this much as it fades. */
 const ECHO_ZOOM_GROW = 0.11;
-/** Bloom strength at slider 1. */
-const BLOOM_STRENGTH = 0.32;
-const BLOOM_RADIUS = 0.55;
-const BLOOM_THRESHOLD = 0.62;
 /** Colour palettes get a gentler tone curve than the noir S-curve. */
 const COLOUR_CURVE = 0.45;
 /** Ink reach in 1080p pixels at spread 0 and 1. */
@@ -84,6 +82,8 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
   const down = new ShaderPass(BLUR_SHADER);
   down.uniforms.dir.value.set(0, 1);
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM_STRENGTH, BLOOM_RADIUS, BLOOM_THRESHOLD);
+  // The high pass knee (smoothWidth) is not a constructor option; typed loosely in @types/three.
+  const bloomKnee = (bloom.highPassUniforms as Record<string, THREE.IUniform<number>>).smoothWidth;
   const trails = new AfterimagePass(DEFAULT_POST.trails);
   const grade = new ShaderPass(GRADE_SHADER);
   const ink = new ShaderPass(INK_SHADER);
@@ -119,8 +119,16 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
       down.uniforms.saturation.value = 1 + MINI_SATURATION * a;
       down.uniforms.contrast.value = 1 + MINI_CONTRAST * a;
 
+      // With the colour grade on, the noir share of a palette fade decides how grey it goes.
+      const mono = p.colour ? n : 1;
+      // Eased bloom: it grows gently, then gets pickier (threshold and knee rise, radius tightens)
+      // so the top of the slider is a strong glow on real lights instead of a white smear.
+      const glow = bloomResponse(p.bloom, mono);
       bloom.enabled = graded > 0 && p.bloom > 0;
-      bloom.strength = BLOOM_STRENGTH * p.bloom * graded;
+      bloom.strength = glow.strength * graded;
+      bloom.radius = glow.radius;
+      bloom.threshold = glow.threshold;
+      bloomKnee.value = glow.knee;
 
       trails.enabled = graded > 0 && p.trails > 0.01;
       trails.uniforms.damp.value = p.trails * graded;
@@ -129,8 +137,6 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
       const echo = Number.isFinite(look.echo) ? Math.max(0, look.echo) : 0;
       const echoNorm = Math.min(1, echo / NOIR_MAX_ECHO);
       const u = grade.uniforms;
-      // With the colour grade on, the noir share of a palette fade decides how grey it goes.
-      const mono = p.colour ? n : 1;
       u.amount.value = graded;
       u.mono.value = mono;
       u.echo.value = echo;
@@ -138,7 +144,9 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
       // Slight alternating twist on each beat echo so the ghost feels dreamlike and disorienting.
       u.echoAngle.value = echoNorm > 0.01 ? 0.045 * (1 - echoNorm) * (frame % 2 === 0 ? 1 : -1) : 0;
       u.selective.value = look.selectiveColor ? 1 : 0;
-      u.halation.value = p.bloom;
+      u.halation.value = glow.halation;
+      u.halationFloor.value = glow.halationFloor;
+      u.shoulder.value = shoulderKnee(p.bloom, p.fog);
       u.curve.value = p.contrast * (COLOUR_CURVE + (1 - COLOUR_CURVE) * mono);
       u.exposure.value = p.exposure;
       u.saturation.value = p.saturation;

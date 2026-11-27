@@ -14,6 +14,8 @@ export const hazeUniforms = {
   hazeFar: { value: 78 },
   /** World z of the aim plane. */
   hazeAimZ: { value: 0 },
+  /** 0..1: bends the ramp from t toward t*t so the near set stays clear (fogResponse in post-curves.ts). */
+  hazeClear: { value: 0 },
 };
 
 export const HAZE_GLSL = /* glsl */ `
@@ -23,8 +25,10 @@ export const HAZE_GLSL = /* glsl */ `
   uniform float hazeFar;
   uniform float hazeAimZ;
   uniform float hazeWeight;
+  uniform float hazeClear;
   float hazeAt(float worldZ) {
-    return hazeAmount * hazeWeight * smoothstep(hazeNear, hazeFar, hazeAimZ - worldZ);
+    float t = smoothstep(hazeNear, hazeFar, hazeAimZ - worldZ);
+    return hazeAmount * hazeWeight * mix(t, t * t, hazeClear);
   }`;
 
 /** Adds the haze to a three.js basic material (mesh or line). Lower `weight` lets emissives pierce fog. */

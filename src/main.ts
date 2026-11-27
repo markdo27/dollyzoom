@@ -22,6 +22,7 @@ import { createGovernor } from './quality';
 import { initTabs } from './ui/tabs';
 import { createPostPanel } from './ui/post-panel';
 import { createSignInputs } from './ui/sign-inputs';
+import { createGame, type SongSnapshot } from './game/game';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -79,6 +80,23 @@ const gov = createGovernor(settings.quality);
 const postPanel = createPostPanel($('postPanel'), (post) => update({ post }));
 const signInputs = createSignInputs($('signInputs'), (signs) => update({ signs }));
 
+const game = createGame({
+  viewport,
+  stage,
+  panel: document.querySelector<HTMLElement>('.panel') ?? stage,
+  menu: $('gameMenu'),
+  storage,
+  settings: () => settings,
+  apply: (patch) => update(patch, false),
+  restore: (s) => update(s),
+  clock: () => (playing ? (musicBeats() ?? beats) : beats),
+  song: (): SongSnapshot => ({ choice: musicChoice, playing }),
+  startSong: (stillWanted) => startLevelSong(stillWanted),
+  restoreSong: (prev) => restoreSong(prev),
+  canStart: () => recording === null,
+  status: setStatus,
+});
+
 const scene = (): SceneDef => SCENES[settings.scene];
 const camera = (): CameraAdjust => settings.cameras[settings.scene];
 const outAspect = (): number => OUTPUTS[settings.aspect].width / OUTPUTS[settings.aspect].height;
@@ -103,10 +121,11 @@ function setStatus(text: string, isError = false): void {
 
 const errorText = (err: unknown, fallback: string): string => (err instanceof Error ? err.message : fallback);
 
-function update(patch: Partial<Settings>): void {
+/** `persist: false` is for level mode, which plays with its own look and must not overwrite the user's. */
+function update(patch: Partial<Settings>, persist = true): void {
   const before = settings;
   settings = sanitize({ ...settings, ...patch });
-  if (storage) saveSettings(storage, settings);
+  if (storage && persist) saveSettings(storage, settings);
   if (settings.scene !== before.scene) view.setScene(scene());
   if (settings.aspect !== before.aspect) layout();
   if (settings.bpm !== before.bpm) music.retempo(settings.bpm, beats);
@@ -128,6 +147,13 @@ function setCamera(next: CameraAdjust): void {
 /** Music time (seconds) at which the picture shows `b` beats. */
 const secondsFor = (b: number): number => b * beatLength(settings.bpm) + music.beatOffset() + settings.syncMs / 1000;
 
+/** Beats the picture shows now, read fresh from the music; null without music. */
+function musicBeats(): number | null {
+  // A recording takes the audio before the speaker delay, so it lines the picture up with that.
+  const pos = music.position(!recording);
+  return pos === null ? null : (pos - music.beatOffset() - settings.syncMs / 1000) / beatLength(settings.bpm);
+}
+
 /** Loads the chosen music if it is not loaded yet. Must run inside a user gesture the first time. */
 async function ensureMusic(): Promise<void> {
   if (musicChoice === 'synth' && music.kind() !== 'synth') await music.useSynth(settings.bpm, settings.track, settings.stems);
@@ -145,7 +171,9 @@ async function playMusicAt(b: number): Promise<void> {
 /** Browsers only allow sound after a tap or key press; the first one starts the music. */
 function unlockAudioOnce(): void {
   const events = ['pointerup', 'touchend', 'click', 'keydown'] as const;
-  const start = (): void => {
+  const start = (e: Event): void => {
+    // The game's buttons start their own song; starting the old one too would race it.
+    if (e.target instanceof Element && e.target.closest('[data-own-audio]')) return;
     if (musicChoice !== 'synth' || music.isPlaying() || !playing) {
       if (music.isPlaying() || musicChoice !== 'synth') events.forEach((n) => document.removeEventListener(n, start, true));
       return;
@@ -158,6 +186,33 @@ function unlockAudioOnce(): void {
     });
   };
   events.forEach((n) => document.addEventListener(n, start, true));
+}
+
+/** Level mode: the level's song from beat 0, whatever music was on before. */
+async function startLevelSong(stillWanted: () => boolean): Promise<void> {
+  if (!playing) setPlaying(true, false);
+  musicChoice = 'synth';
+  songText = '';
+  await music.useSynth(settings.bpm, settings.track, settings.stems);
+  beats = 0;
+  lastBeat = -1;
+  if (stillWanted()) await music.play(secondsFor(0));
+  syncControls();
+}
+
+/** After a level: the music the user had, from beat 1. A file song was replaced and must be picked again. */
+async function restoreSong(prev: SongSnapshot): Promise<void> {
+  beats = 0;
+  lastBeat = -1;
+  setPlaying(prev.playing, false);
+  musicChoice = prev.choice === 'none' ? 'none' : 'synth';
+  if (prev.choice === 'none') music.useNone();
+  else {
+    await music.useSynth(settings.bpm, settings.track, settings.stems);
+    if (playing && musicChoice === 'synth') await music.play(secondsFor(0));
+  }
+  setStatus(prev.choice === 'file' ? 'Đã thoát màn chơi. Chọn lại bài của bạn ở tab Nhạc.' : 'Đã thoát màn chơi.');
+  syncControls();
 }
 
 async function chooseMusic(kind: MusicKind): Promise<void> {
@@ -393,12 +448,9 @@ function frame(now: number): void {
     lastInfo = now;
     showQuality();
   }
-  if (playing) {
-    // A recording takes the audio before the speaker delay, so it lines the picture up with that.
-    const pos = music.position(!recording);
-    beats = pos !== null ? (pos - music.beatOffset() - settings.syncMs / 1000) / beatLength(settings.bpm) : beats + dt / beatLength(settings.bpm);
-  }
+  if (playing) beats = musicBeats() ?? beats + dt / beatLength(settings.bpm);
   renderAt(beats);
+  game.frame(beats);
   (window as unknown as { __dzBeat?: number }).__dzBeat = beats;
   // A song shorter than the clip loops back to its start, so the clip also ends on wall time.
   if (recording && (beats >= recording.endBeat || now >= recording.endAt)) void finishRecording();
@@ -617,7 +669,7 @@ function bindCamera(): void {
     get: () => ({ adjust: camera(), halfHeight: lastHalfHeight }),
     set: setCamera,
     mode: () => dragMode,
-    enabled: () => recording === null,
+    enabled: () => recording === null && !game.active(),
   });
 }
 
@@ -716,6 +768,7 @@ function bind(): void {
     }
   });
   window.addEventListener('keydown', (e) => {
+    if (game.handleKey(e)) return;
     const target = e.target as HTMLElement;
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || recording) return;
     if (target.closest('button, select, input, textarea')) return;

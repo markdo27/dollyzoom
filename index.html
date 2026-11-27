@@ -38,6 +38,7 @@
           <button type="button" role="tab" data-tab="camera">Camera</button>
           <button type="button" role="tab" data-tab="post">Hậu kỳ</button>
           <button type="button" role="tab" data-tab="export">Xuất</button>
+          <button type="button" role="tab" data-tab="play">Chơi</button>
         </nav>
 
         <fieldset data-tab="scene">
@@ -73,7 +74,7 @@
             <label class="field">Phát
               <select id="stems">
                 <option value="full">Cả bài (full track)</option>
-                <option value="beat">Chỉ beat (trống, bass trống)</option>
+                <option value="beat">Chỉ beat (trống và bộ gõ)</option>
               </select>
             </label>
             <p id="trackInfo" class="hint"></p>
@@ -234,6 +235,18 @@
             </select>
           </label>
           <p id="qualityInfo" class="hint"></p>
+        </fieldset>
+
+        <fieldset data-tab="play">
+          <legend>Màn chơi</legend>
+          <div id="gameMenu" class="dz-menu"></div>
+        </fieldset>
+
+        <fieldset data-tab="play">
+          <legend>Cách chơi</legend>
+          <p class="hint">Gõ Space, F hoặc J (hoặc chạm vào hình) đúng lúc chấm tròn chạm vạch đích bên trái. Chấm nhỏ màu đỏ là nhịp lẻ, nằm giữa hai phách.</p>
+          <p class="hint">Lệch dưới 50 ms là Hoàn hảo, dưới 110 ms là Tốt, còn lại là Trượt. Chuỗi trúng dài thì điểm nhân 2, 3, 4 và hình giật mạnh hơn theo phách.</p>
+          <p class="hint">Bấm Esc hoặc Thoát để về lại cảnh, màu và nhạc như trước khi chơi. Nếu thấy lệch nhịp, chỉnh "Lệch hình so với nhạc" ở tab Nhạc.</p>
         </fieldset>
 
         <p id="status" class="status" role="status">Sẵn sàng</p>

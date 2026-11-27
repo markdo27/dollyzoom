@@ -83,7 +83,7 @@ describe('settings', () => {
     expect(DEFAULT_SETTINGS.tiltShift.alley).toBe(0);
     expect(DEFAULT_SETTINGS.tiltShift.cybercity).toBe(0);
     const s = sanitize({ tiltShift: { street: 4, corridor: -1, station: 'x', rooftop: 0.5, alley: 0.25, cybercity: 0.8 } });
-    expect(s.tiltShift).toEqual({ street: 1, corridor: 0, station: 0, rooftop: 0.5, alley: 0.25, cybercity: 0.8 });
+    expect(s.tiltShift).toEqual({ street: 1, corridor: 0, station: 0, rooftop: 0.5, alley: 0.25, cybercity: 0.8, market: 0 });
     expect(sanitize({ tiltShift: null }).tiltShift).toEqual(DEFAULT_SETTINGS.tiltShift);
   });
   test('stop-motion, danceStyle, story motion and high angle sanitize cleanly', () => {
@@ -102,6 +102,7 @@ describe('settings', () => {
       rooftop: false,
       alley: false,
       cybercity: false,
+      market: false,
     });
     expect(sanitize({ highAngle: { street: true, rooftop: true, alley: true, cybercity: true, corridor: 1 } }).highAngle).toEqual({
       station: false,
@@ -110,6 +111,7 @@ describe('settings', () => {
       rooftop: true,
       alley: true,
       cybercity: true,
+      market: false,
     });
   });
 });

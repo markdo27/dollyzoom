@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import type { SceneDef } from './scenes/types';
 import { hash } from './scenes/hash';
+import { fogResponse } from './post-curves';
+import { hazeUniforms } from './haze';
 
 export interface Atmosphere {
   readonly group: THREE.Group;
@@ -12,7 +14,7 @@ export interface Atmosphere {
     readonly selectiveColor: boolean;
     readonly beats: number;
     readonly aimZ: number;
-    /** Post Process fog slider, 0..2: scales the shafts and rain. */
+    /** Post Process fog slider, 0..2: eased into the shafts, rain and haze shape (post-curves.ts). */
     readonly fog?: number;
   }): void;
   dispose(): void;
@@ -183,6 +185,10 @@ export function createAtmosphere(def: SceneDef): Atmosphere {
   return {
     group,
     update({ noir, selectiveColor, beats, aimZ, fog = 1 }) {
+      const mist = fogResponse(fog);
+      // The haze itself is driven from scene.ts; the fog curve only bends its ramp so the stretch
+      // just behind the aim plane stays clearer as the slider climbs past 1.
+      hazeUniforms.hazeClear.value = mist.hazeClear;
       const on = noir > 0.001 && fog > 0.001;
       group.visible = on;
       if (!on) return;
@@ -191,7 +197,7 @@ export function createAtmosphere(def: SceneDef): Atmosphere {
       const phase = beats - Math.floor(beats);
       const swell = phase < PULSE_ATTACK ? phase / PULSE_ATTACK : Math.exp(-5 * (phase - PULSE_ATTACK));
       const pulse = 1 + 0.14 * swell;
-      const shafts = noir * fog;
+      const shafts = noir * mist.shafts;
       if (beams.plainMat) {
         beams.plainMat.uniforms.uOpacity.value = 0.13 * shafts * pulse;
         beams.plainMat.uniforms.uAimZ.value = aimZ;
@@ -204,7 +210,7 @@ export function createAtmosphere(def: SceneDef): Atmosphere {
       if (rain) {
         rain.mat.uniforms.uFall.value = beats * 5.8;
         rain.mat.uniforms.uAimZ.value = aimZ;
-        rain.mat.uniforms.uOpacity.value = 0.34 * noir * Math.min(1.5, 0.5 + 0.5 * fog);
+        rain.mat.uniforms.uOpacity.value = 0.34 * noir * mist.rain;
       }
     },
     dispose() {

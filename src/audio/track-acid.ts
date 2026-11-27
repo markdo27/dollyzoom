@@ -7,7 +7,7 @@
 //  80..96   Break      - drums drop out, square-wave acid with long slides, roll into the drop
 //  96..120  Drop 2     - darker phrygian line, filter at its widest, double claps on the turns
 // 120..128  Outro      - the filter closes back down into the intro
-import { beatClock, createBus, stamp, stampMono, type Bus, type Samples } from './dsp';
+import { beatClock, createBus, scaleBus, stamp, stampMono, type Bus, type Samples } from './dsp';
 import { clapShot, crashShot, hatShot, KICK_909, kickShot, snareShot, sweepShot, tickShot } from './drums';
 import { delayInto, duckBus, reverbInto } from './fx';
 import { parseAcid, renderAcidLine, type AcidKnobs, type AcidStep } from './tb303';
@@ -17,6 +17,9 @@ import { padChord } from './voices';
 const BEATS = 128;
 const BARS = BEATS / 4;
 const ROOT = 45; // A2
+// Stem balance: the 303 leads the mix, so the beat stem is a clear step down from the full song.
+const DRUM_LEVEL = 0.62;
+const MUSIC_LEVEL = 1.4;
 
 export const ACID_SECTIONS: readonly TrackSection[] = [
   { start: 0, end: 16, name: 'Intro' },
@@ -203,12 +206,15 @@ function renderAcid(bpm: number, sr: number): RawLayers {
     const bar = Math.floor(b / 4);
     return !inBreak(bar);
   });
+  // Sweeps are FX, so they ride with the music layer.
+  stamp(music, sweepShot(sr, 51, beatSec * 8), at(40), 0.5);
+  stamp(music, sweepShot(sr, 52, beatSec * 8), at(88), 0.55);
+  scaleBus(music, MUSIC_LEVEL);
 
   const kit = makeKit(sr);
   for (let bar = 0; bar < BARS; bar++) drumBar(drums, send, kit, bar, at);
-  stamp(drums, sweepShot(sr, 51, beatSec * 8), at(40), 0.5);
-  stamp(drums, sweepShot(sr, 52, beatSec * 8), at(88), 0.55);
   reverbInto(send, drums, sr, { size: 0.55, damp: 0.5, wet: 0.6, tail: 1.2 });
+  scaleBus(drums, DRUM_LEVEL);
   return { drums, music };
 }
 

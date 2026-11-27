@@ -9,13 +9,17 @@
 //  96..112  Bridge     - atmospheric breakdown, half-time heartbeat, haunting bell melody, drum fill
 // 112..128  Finale     - climactic reprise with octave counter-lead, smooth 4-beat filter-down outro
 
-import { createBus, type Bus } from './dsp';
+import { createBus, scaleBus, type Bus } from './dsp';
 import type { RawLayers, TrackModule, TrackSection } from './track-types';
 import { arpPluck, bellPluck, hat, kick, leadNote, padChord, rim, riser, snare, synthBass } from './voices';
 
 export type { TrackSection } from './track-types';
 
 export const LOOP_BEATS = 128;
+
+// Stem balance: the music sits level with the drums, so the beat stem is a clear step down.
+const DRUM_LEVEL = 0.72;
+const MUSIC_LEVEL = 1.25;
 
 export const TRACK_SECTIONS: readonly TrackSection[] = [
   { start: 0, end: 16, name: 'Intro' },
@@ -106,8 +110,9 @@ export function renderSynthwaveLayers(bpm: number, sampleRate: number): RawLayer
   for (let b = 0; b < LOOP_BEATS; b++) drumBeat(drums, b, at, sr);
 
   // Sweeping noise riser into the Drop (beats 56..64) and a mini riser into Finale (beats 108..112).
-  riser(drums, at(56), sr, beat * 8, 503);
-  riser(drums, at(108), sr, beat * 4, 607);
+  // Risers are FX, not percussion, so they sit in the music layer and leave the beat stem.
+  riser(out, at(56), sr, beat * 8, 503);
+  riser(out, at(108), sr, beat * 4, 607);
 
   // 3. Synth Bassline across the entire track.
   for (let bar = 0; bar < 32; bar++) bassBar(out, bar, at, sr, beat);
@@ -140,6 +145,8 @@ export function renderSynthwaveLayers(bpm: number, sampleRate: number): RawLayer
     leadNote(out, at(112 + off), sr, note, beat * len, beat, 0.22, -0.18);
     bellPluck(out, at(112 + off), sr, note + 12, beat * len, 0.12, 0.34);
   }
+  scaleBus(drums, DRUM_LEVEL);
+  scaleBus(out, MUSIC_LEVEL);
   return { drums, music: out };
 }
 

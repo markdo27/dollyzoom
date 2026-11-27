@@ -9,7 +9,7 @@
 //  80..96   Break     - kick out, brushes and rim, new chords, the muted horn alone
 //  96..120  Theme II  - horn takes the melody, vibes answer, the fullest groove
 // 120..128  Outro     - one long chord over a thinning beat, back into the intro
-import { beatClock, createBus, stamp, stampMono, type Bus, type Samples } from './dsp';
+import { beatClock, createBus, scaleBus, stamp, stampMono, type Bus, type Samples } from './dsp';
 import { brushShot, hatShot, KICK_BOOM, kickShot, shakerShot, snareShot, sweepShot, tickShot, vinylBed } from './drums';
 import { delayInto, reverbInto } from './fx';
 import { autoPanInto, hornNote, rhodesShot, uprightNote, vibesNote, type NoteOut } from './keys';
@@ -20,7 +20,9 @@ const BARS = BEATS / 4;
 const SWING = 0.08; // beats added to every odd 16th: a heavy, lazy boom-bap swing
 const SNARE_DRAG = 0.015; // the backbeat sits a little behind the grid
 const PIANO_LEVEL = 0.5;
-const DRUM_LEVEL = 1.3;
+const DRUM_LEVEL = 0.92;
+const SWELL_LEVEL = 0.45;
+const VINYL_LEVEL = 0.05;
 
 export const NOIR_SECTIONS: readonly TrackSection[] = [
   { start: 0, end: 16, name: 'Intro' },
@@ -162,10 +164,7 @@ function drumFill(c: DrumCtx, bar: number, pos: (st: number) => number): void {
   };
   if (bar === 3) roll(12, 0.12);
   if (bar === 11 || bar === 29) roll(13, 0.14);
-  if (bar === 19) {
-    roll(10, 0.1);
-    stamp(out, kit.swell, c.at(bar * 4), 0.35, 0);
-  }
+  if (bar === 19) roll(10, 0.1);
   if (bar === 23) {
     stamp(out, kit.kick, pos(14), 0.7);
     roll(12, 0.15);
@@ -283,11 +282,10 @@ function renderNoir(bpm: number, sr: number): RawLayers {
   const ctx: DrumCtx = { out: drums, room, kit, at };
   for (let bar = 0; bar < BARS; bar++) drumBar(ctx, bar);
   reverbInto(room, drums, sr, { size: 0.35, damp: 0.6, wet: 0.45, tail: 0.8 });
-  for (let i = 0; i < total; i++) {
-    drums.l[i] *= DRUM_LEVEL;
-    drums.r[i] *= DRUM_LEVEL;
-  }
-  vinylBed(drums, sr, 69, 0.05);
+  scaleBus(drums, DRUM_LEVEL);
+  // The swell into the theme and the vinyl bed are texture, not percussion: music layer.
+  stamp(music, kit.swell, at(19 * 4), SWELL_LEVEL, 0);
+  vinylBed(music, sr, 69, VINYL_LEVEL);
   return { drums, music };
 }
 
