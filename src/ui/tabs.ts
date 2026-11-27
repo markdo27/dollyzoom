@@ -1,18 +1,28 @@
-// Tabbed control panel: each fieldset names its tab with data-tab, the tab bar shows one group at
-// a time. The open tab is remembered between visits.
+// Tabbed control panel: each fieldset names its tab with data-tab, the tab rail shows one group at
+// a time and the inspector header names it. The open tab is remembered between visits.
 const TAB_KEY = 'dollyzoom.tab';
+
+const NEXT_KEYS = new Set(['ArrowDown', 'ArrowRight']);
+const PREV_KEYS = new Set(['ArrowUp', 'ArrowLeft']);
 
 export function initTabs(panel: HTMLElement, onChange?: (tab: string) => void): void {
   const buttons = [...panel.querySelectorAll<HTMLButtonElement>('.tabs [data-tab]')];
   const groups = [...panel.querySelectorAll<HTMLElement>('fieldset[data-tab]')];
   if (buttons.length === 0) return;
   const ids = buttons.map((b) => b.dataset.tab ?? '');
+  const title = panel.querySelector<HTMLElement>('#inspTitle');
+  const desc = panel.querySelector<HTMLElement>('#inspDesc');
+  const body = panel.querySelector<HTMLElement>('.insp-body');
 
   const show = (tab: string): void => {
     for (const b of buttons) {
       const on = b.dataset.tab === tab;
       b.setAttribute('aria-selected', String(on));
       b.tabIndex = on ? 0 : -1;
+      if (on) {
+        if (title) title.textContent = b.dataset.title ?? b.textContent?.trim() ?? '';
+        if (desc) desc.textContent = b.dataset.desc ?? '';
+      }
     }
     for (const g of groups) g.classList.toggle('tab-off', g.dataset.tab !== tab);
     try {
@@ -23,27 +33,27 @@ export function initTabs(panel: HTMLElement, onChange?: (tab: string) => void): 
     onChange?.(tab);
   };
 
-  /** After a tab switch, bring the new group's top into view if the old one left us scrolled past it. */
-  const reveal = (tab: string): void => {
-    const first = groups.find((g) => g.dataset.tab === tab);
-    if (!first) return;
+  /** After a tab switch, start the new group from its top. */
+  const reveal = (): void => {
     const stage = document.querySelector('.stage');
-    // On phones the picture sticks to the top, so the group should land just under it.
-    const stuck = stage && getComputedStyle(stage).position === 'sticky' ? stage.getBoundingClientRect().bottom : 0;
-    const panelTop = Math.max(stuck, panel.getBoundingClientRect().top);
-    const gap = first.getBoundingClientRect().top - panelTop - 8;
-    if (gap >= 0) return;
-    if (panel.scrollHeight > panel.clientHeight + 1) panel.scrollBy({ top: gap });
-    else window.scrollBy({ top: gap });
+    const phone = stage !== null && getComputedStyle(stage).position === 'sticky';
+    if (!phone) {
+      body?.scrollTo({ top: 0 });
+      return;
+    }
+    // On phones the page scrolls under the sticky picture: land the inspector header just below it.
+    const head = panel.querySelector('.insp-head') ?? panel;
+    const gap = head.getBoundingClientRect().top - stage.getBoundingClientRect().bottom;
+    if (gap < 0) window.scrollBy({ top: gap });
   };
 
   buttons.forEach((b, i) => {
     b.addEventListener('click', () => {
       show(ids[i]);
-      reveal(ids[i]);
+      reveal();
     });
     b.addEventListener('keydown', (e) => {
-      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      const step = NEXT_KEYS.has(e.key) ? 1 : PREV_KEYS.has(e.key) ? -1 : 0;
       if (!step) return;
       e.preventDefault();
       const next = buttons[(i + step + buttons.length) % buttons.length];

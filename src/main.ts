@@ -26,6 +26,7 @@ import { createPostPanel } from './ui/post-panel';
 import { createSignInputs } from './ui/sign-inputs';
 import { createGame, type SongSnapshot } from './game/game';
 import { revealLevels } from './game/menu';
+import { bindRangeFill, paintRanges } from './ui/range-fill';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -47,6 +48,7 @@ const manual = $<HTMLInputElement>('manual');
 const musicSelect = $<HTMLSelectElement>('music');
 const musicFile = $<HTMLInputElement>('musicFile');
 const synthSectionEl = $('synthSection');
+const screenEl = viewport.parentElement ?? stage;
 
 const ROMAN = ['I / IV', 'II / IV', 'III / IV', 'IV / IV'] as const;
 /** Seconds the level's song takes to fade out under the results card. */
@@ -89,6 +91,7 @@ const game = createGame({
   viewport,
   stage,
   panel: document.querySelector<HTMLElement>('.panel') ?? stage,
+  locked: [...document.querySelectorAll<HTMLElement>('.transport .t-group')],
   menu: $('gameMenu'),
   storage,
   settings: () => settings,
@@ -357,15 +360,25 @@ function scaleTempo(factor: number): void {
 
 // ---- Rendering ------------------------------------------------------------------------------
 
+const PHONE_QUERY = '(max-width: 820px)';
+/** Share of the phone screen height the picture may take; the rest stays for the controls. */
+const PHONE_PICTURE_SHARE = 0.4;
+
 function fitViewport(): void {
   const out = OUTPUTS[settings.aspect];
-  const box = stage.getBoundingClientRect();
-  const pad = box.width < 600 ? 20 : 48;
+  // The picture fills the screen area between the header and the transport bar.
+  const box = screenEl.getBoundingClientRect();
+  // On a phone the screen area hugs the picture, so its height cap comes from the window instead.
+  const phone = window.matchMedia(PHONE_QUERY).matches;
+  const pad = phone ? 0 : 24;
   const availW = Math.max(100, box.width - pad);
-  const availH = Math.max(100, box.height - pad);
+  const availH = Math.max(100, phone ? window.innerHeight * PHONE_PICTURE_SHARE : box.height - pad);
   const scale = Math.min(availW / out.width, availH / out.height);
-  viewport.style.width = `${Math.floor(out.width * scale)}px`;
+  const w = Math.floor(out.width * scale);
+  viewport.style.width = `${w}px`;
   viewport.style.height = `${Math.floor(out.height * scale)}px`;
+  // The transport bar lines up with the picture under it.
+  stage.style.setProperty('--pic-w', `${w}px`);
 }
 
 let lastBacking = '';
@@ -570,7 +583,9 @@ function frame(now: number): void {
 /** While recording, every control is locked so the clip keeps the length and tempo it started with. */
 function setLocked(locked: boolean): void {
   document
-    .querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('.panel button, .panel input, .panel select')
+    .querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>(
+      '.panel button, .panel input, .panel select, .transport button',
+    )
     .forEach((el) => {
       el.disabled = locked;
     });
@@ -666,6 +681,7 @@ function showCamera(cam: CameraAdjust): void {
   put('camFrame', cam.frame, `${Math.round(cam.frame * 100)}%`);
   put('camVx', cam.vx, tilt(cam.vx));
   put('camVy', cam.vy, tilt(cam.vy));
+  paintRanges(document.querySelector('.cam-pos') ?? document);
 }
 
 /** Slider refresh while the director drives: often enough to look live, not every frame. */
@@ -678,7 +694,7 @@ function showDirector(cam: CameraAdjust, dir: DirectorShot): void {
   if (now - lastDirectorUi < DIRECTOR_UI_MS) return;
   lastDirectorUi = now;
   showCamera(cam);
-  const text = `Đang quay: ${dir.treatment.name}. Thanh trượt chạy theo máy; đạo diễn diễn trên vị trí đã chỉnh, tắt đi để chỉnh tay.`;
+  const text = `Đang quay: ${dir.treatment.name}. Vị trí chỉnh tay chạy theo máy; tắt đạo diễn để tự chỉnh.`;
   if (text !== lastDirectorText) {
     lastDirectorText = text;
     $('directorInfo').textContent = text;
@@ -713,7 +729,7 @@ function syncControls(): void {
     showCamera(cam);
     lastDirectorText = '';
     $('directorInfo').textContent =
-      'Bật để máy tự đổi góc theo nhạc: góc thấp, nhìn từ trên cao, đẩy máy vào, trượt ngang, lệch điểm tụ...';
+      'Máy tự đổi góc theo nhạc: góc thấp, từ trên cao, đẩy vào, trượt ngang, lệch điểm tụ.';
   }
   lockCameraSliders();
   setRange('vertigoBeats', s.vertigoBeats, `${s.vertigoBeats} nhịp`);
@@ -775,7 +791,10 @@ function syncControls(): void {
   $('pick').textContent = songText ? 'Đổi bài' : 'Chọn bài';
   $('modeMove').setAttribute('aria-pressed', String(dragMode === 'move'));
   $('modeTurn').setAttribute('aria-pressed', String(dragMode === 'turn'));
-  playBtn.textContent = playing ? 'Dừng' : 'Chạy';
+  playBtn.dataset.state = playing ? 'playing' : 'paused';
+  playBtn.setAttribute('aria-label', playing ? 'Dừng' : 'Chạy');
+  $('bpmBadge').textContent = String(s.bpm);
+  paintRanges(document);
   manualWrap.classList.toggle('hidden', playing);
 }
 
@@ -926,6 +945,7 @@ function bind(): void {
   $('record').addEventListener('click', () => void startRecord());
   bindCamera();
   bindMusic();
+  bindRangeFill(document.querySelector('.panel') ?? document.body);
   window.addEventListener('resize', layout);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && recording) {

@@ -27,6 +27,8 @@ export interface GameHost {
   readonly stage: HTMLElement;
   /** Locked (inert) while a level runs. */
   readonly panel: HTMLElement;
+  /** Other controls locked with the panel (the transport bar under the picture). */
+  readonly locked?: readonly HTMLElement[];
   /** Where the level list goes. */
   readonly menu: HTMLElement;
   readonly storage: Storage | null;
@@ -120,8 +122,10 @@ export function createGame(host: GameHost): Game {
   const showMenu = (): void => renderMenu(host.menu, LEVELS, progress, (id) => void start(id));
 
   const lock = (on: boolean): void => {
-    host.panel.inert = on;
-    host.panel.classList.toggle('dz-locked', on);
+    for (const el of [host.panel, ...(host.locked ?? [])]) {
+      el.inert = on;
+      el.classList.toggle('dz-locked', on);
+    }
     if (on && document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
 
