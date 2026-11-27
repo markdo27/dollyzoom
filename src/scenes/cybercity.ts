@@ -4,7 +4,7 @@
 // a patrolling hover-spinner gliding down the aerial guideway.
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
-import type { LightBeam, SceneDef } from './types';
+import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
 
@@ -170,10 +170,20 @@ const CYBER_LIGHTS: readonly LightBeam[] = [
   { x: 5.5, y: 8.2, z: -56, width: 4.5, height: 8.2, tilt: -0.28, signal: true },
 ];
 
+const CYBER_SIGNS: readonly SignSpot[] = [
+  { x: -(DECK_W + 1.6), y: 13, z: -30, w: 6.5, h: 1.7, face: 'front', style: 'neon', slot: 2 },
+  { x: DECK_W + 1.8, y: 17, z: -46, w: 1.6, h: 7.5, face: 'front', style: 'blade', slot: 1 },
+  { x: -(DECK_W + 2.2), y: 22, z: -70, w: 1.8, h: 8.5, face: 'front', style: 'blade', slot: 0 },
+  { x: DECK_W + 1.6, y: 11, z: -86, w: 7.5, h: 2.0, face: 'front', style: 'neon', slot: 3, broken: true },
+  { x: 0, y: 30, z: -120, w: 16, h: 3.6, face: 'front', style: 'neon', slot: 0 },
+  { x: -(DECK_W + 1.8), y: 9, z: -104, w: 7, h: 2.2, face: 'front', style: 'marquee', slot: 1 },
+];
+
 export const cybercity: SceneDef = {
   id: 'cybercity',
   name: 'Thành phố tương lai',
   bounds: [-42, 42, DROP, 62, -LEN - 16, 0],
+  signs: CYBER_SIGNS,
   build: buildCyberCity,
   framings: {
     '16:9': { halfHeight: 5.8, centre: [0, 4.4, 0] },

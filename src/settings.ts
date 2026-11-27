@@ -6,6 +6,14 @@ import { SCENE_IDS, type SceneId } from './scenes/ids';
 import { MAX_PUNCH, MAX_ROLL_DEG } from './lens-fx';
 import { sanitizeAdjust, type CameraAdjust } from './camera-adjust';
 import { DANCE_STYLE_IDS, type DanceStyle } from './dance';
+import { DEFAULT_POST, sanitizePost, type PostSettings } from './post-settings';
+import { sanitizeSigns } from './sign-text';
+import { DANCER_IDS, DEFAULT_DANCER, type DancerId } from './scenes/person';
+import { DEFAULT_STEMS, DEFAULT_TRACK, TRACK_IDS, type Stems, type TrackId } from './audio/tracks';
+
+/** Preview render size: auto scales down when frames run long; recording is always full size. */
+export type Quality = 'auto' | 'high' | 'low';
+export const QUALITIES: readonly Quality[] = ['auto', 'high', 'low'];
 
 export type Motion = 'swing' | 'vertigo' | 'story';
 export const MOTIONS: readonly Motion[] = ['swing', 'vertigo', 'story'];
@@ -15,6 +23,8 @@ export interface Settings {
   readonly motion: Motion;
   /** Choreography vibe for the travelling dancer. */
   readonly danceStyle: DanceStyle;
+  /** Which dancer model performs. */
+  readonly dancer: DancerId;
   /** Beats per vertigo push and pull. */
   readonly vertigoBeats: number;
   /** Zolly: how far the camera turns about its axis during a vertigo cycle, degrees each way. */
@@ -43,6 +53,14 @@ export interface Settings {
   readonly cameras: Readonly<Record<SceneId, CameraAdjust>>;
   /** Shifts the picture against the music, milliseconds (positive = picture later). */
   readonly syncMs: number;
+  /** Post Process tab. */
+  readonly post: PostSettings;
+  /** Text on the four city sign slots. */
+  readonly signs: readonly string[];
+  readonly quality: Quality;
+  /** Built-in song, and whether it plays in full or drums only. */
+  readonly track: TrackId;
+  readonly stems: Stems;
 }
 
 const num = (v: unknown, lo: number, hi: number, fallback: number): number =>
@@ -73,6 +91,7 @@ function sanitizeHighAngle(raw: unknown): Record<SceneId, boolean> {
 export const DEFAULT_SETTINGS: Settings = {
   motion: 'swing',
   danceStyle: 'cool',
+  dancer: DEFAULT_DANCER,
   vertigoBeats: 8,
   rollDeg: 25,
   punch: 0.12,
@@ -93,6 +112,11 @@ export const DEFAULT_SETTINGS: Settings = {
   scene: 'street',
   cameras: sanitizeCameras(null),
   syncMs: 0,
+  post: DEFAULT_POST,
+  signs: sanitizeSigns(null),
+  quality: 'auto',
+  track: DEFAULT_TRACK,
+  stems: DEFAULT_STEMS,
 };
 
 function sanitizeCameras(raw: unknown): Record<SceneId, CameraAdjust> {
@@ -115,6 +139,7 @@ export function sanitize(raw: unknown): Settings {
   return {
     motion: oneOf(r.motion, MOTIONS, d.motion),
     danceStyle: oneOf(r.danceStyle, DANCE_STYLE_IDS, d.danceStyle),
+    dancer: oneOf(r.dancer, DANCER_IDS, d.dancer),
     vertigoBeats: Math.round(num(r.vertigoBeats, 4, 32, d.vertigoBeats) / 2) * 2,
     rollDeg: Math.round(num(r.rollDeg, 0, MAX_ROLL_DEG, d.rollDeg)),
     punch: Math.round(num(r.punch, 0, MAX_PUNCH, d.punch) * 100) / 100,
@@ -136,6 +161,11 @@ export function sanitize(raw: unknown): Settings {
     scene: oneOf(r.scene, SCENE_IDS, d.scene),
     cameras: sanitizeCameras(r.cameras),
     syncMs: Math.round(num(r.syncMs, -300, 300, d.syncMs)),
+    post: sanitizePost(r.post),
+    signs: sanitizeSigns(r.signs),
+    quality: oneOf(r.quality, QUALITIES, d.quality),
+    track: oneOf(r.track, TRACK_IDS, d.track),
+    stems: oneOf(r.stems, ['full', 'beat'] as const, d.stems),
   };
 }
 

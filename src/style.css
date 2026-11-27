@@ -156,3 +156,57 @@ button.wide { width: 100%; }
   select, button { padding: 10px 12px; font-size: 15px; }
   .field, .check { font-size: 14px; }
 }
+
+/* Tabs, Post Process panel, sign inputs */
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  margin: 0 -6px;
+  padding: 6px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.tabs button { padding: 7px 2px; font-size: 12px; border-radius: 6px; background: transparent; border-color: transparent; color: var(--muted); }
+.tabs button[aria-selected='true'] { background: #22262b; border-color: var(--line); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+fieldset.tab-off { display: none; }
+.post-panel { display: flex; flex-direction: column; gap: 12px; }
+.post-presets { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.post-presets button { white-space: nowrap; }
+.post-group { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.post-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--text); letter-spacing: 0.02em; }
+.field.dim { opacity: 0.45; }
+.sign-inputs { display: flex; flex-direction: column; gap: 8px; }
+input[type='text'] {
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: #22262b;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  letter-spacing: 0.04em;
+}
+input[type='text']:focus { outline: none; border-color: var(--accent); }
+@media (max-width: 820px) {
+  /* A bottom tab bar on phones: always in thumb reach, never hidden behind the sticky picture. */
+  .tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    z-index: 5;
+    margin: 0;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-bottom: 0;
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.35);
+  }
+  .tabs button { font-size: 13px; padding: 10px 2px; }
+  .panel { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
+#trackWrap { display: flex; flex-direction: column; gap: 10px; }

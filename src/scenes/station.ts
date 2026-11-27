@@ -2,7 +2,7 @@
 // a track on the right and a train waiting down the tunnel. Units are metres; the station runs
 // from z = 0 (nearest the camera) to z = -LENGTH.
 import { PartBuilder, type BuiltPart } from '../builder';
-import type { LightBeam, SceneDef } from './types';
+import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
 
@@ -232,10 +232,19 @@ const STATION_LIGHTS: readonly LightBeam[] = [
   { x: -1.5, y: 3.25, z: -4.66, width: 1.8, height: 3.25, signal: true },
 ];
 
+const STATION_SIGNS: readonly SignSpot[] = [
+  { x: RIGHT - 0.21, y: 3.2, z: -18, w: 5.5, h: 0.8, face: 'right', style: 'board', slot: 0 },
+  { x: RIGHT - 0.21, y: 3.2, z: -40, w: 4.4, h: 0.8, face: 'right', style: 'neon', slot: 2 },
+  { x: RIGHT - 0.21, y: 3.2, z: -62, w: 4.4, h: 0.8, face: 'right', style: 'neon', slot: 3, broken: true },
+  { x: 0.6, y: 3.35, z: -30.6, w: 2.4, h: 0.5, face: 'front', style: 'marquee', slot: 1 },
+  { x: -4.4, y: 1.9, z: -36, w: 2.0, h: 1.4, face: 'right', style: 'board', slot: 3 },
+];
+
 export const station: SceneDef = {
   id: 'station',
   name: 'Ga tàu điện ngầm',
   bounds: [LEFT - 0.2, RIGHT, BELOW, ABOVE, -L - 0.4, 0],
+  signs: STATION_SIGNS,
   build: buildStation,
   framings: {
     '16:9': { halfHeight: 3.3, centre: [-0.7, 1.5, 0] },

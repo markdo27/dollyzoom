@@ -4,3 +4,5 @@ qa/out
 .vercel
 
 .vercel
+qa/__pycache__
+tests/tmp

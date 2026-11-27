@@ -2,16 +2,23 @@
 // - Tilt-shift miniature: a sharp band across the middle, blur growing toward the top and bottom,
 //   plus a little extra colour and contrast so the set reads as a toy model. The blur curve
 //   matches tiltBlurAt in src/lens-fx.ts.
-// - Noir: high-contrast 35mm monochrome with dual-radius film halation, organic grain, rare
-//   emulsion scratches, gate flicker, vignette, motion trails, a twisted psychedelic beat ghost
-//   (noirEchoAt), and optional selective crimson preservation for Noir Red.
+// - Bloom: three's UnrealBloomPass on the linear frame, strength from the Post Process tab.
+// - Grade: high-contrast 35mm monochrome for the noir palettes (or a colour grade when the tab
+//   asks for it) with film halation, grain, scratches, gate flicker, vignette, split tone,
+//   paper texture, lens fringing, motion trails, the twisted beat ghost (noirEchoAt) and
+//   optional selective crimson for Noir Red.
+// - Ink bleed (optional): the graded frame printed as ink soaking into paper.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { AfterimagePass } from 'three/examples/jsm/postprocessing/AfterimagePass.js';
-import { NOIR_MAX_ECHO, TILT_BAND, TILT_MAX_BLUR } from './lens-fx';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { NOIR_MAX_ECHO, TILT_MAX_BLUR } from './lens-fx';
+import { BLEED_SHADER, BLUR_SHADER, ECHO_ZOOM_MIN, GRADE_SHADER, INK_SHADER } from './post-shaders';
+import { DEFAULT_POST, TONES, type PostSettings } from './post-settings';
+import { bakeNoiseTile, NOISE_TILE } from './noise-tex';
 
 export interface PostLook {
   /** Tilt-shift miniature, 0..1. */
@@ -22,6 +29,8 @@ export interface PostLook {
   readonly echo: number;
   /** When true (Noir Red), vivid crimson signal accents survive the monochrome conversion. */
   readonly selectiveColor?: boolean;
+  /** Post Process tab values. */
+  readonly post?: PostSettings;
 }
 
 export interface PostChain {
@@ -30,175 +39,41 @@ export interface PostChain {
   dispose(): void;
 }
 
+/** True when the frame needs the composer at all; otherwise the plain antialiased path runs. */
+export function postActive(look: PostLook): boolean {
+  return look.tiltShift > 0 || look.noir > 0 || look.post?.colour === true;
+}
+
 /** Extra saturation and contrast at full strength. */
 const MINI_SATURATION = 0.3;
 const MINI_CONTRAST = 0.1;
 const MSAA_SAMPLES = 4;
-/** How long noir motion trails hang on: share of the old frame kept each frame. */
-const NOIR_TRAIL = 0.78;
-/** The beat ghost starts this much larger than the frame and grows as it fades. */
-const ECHO_ZOOM_MIN = 0.035;
+/** The beat ghost grows by this much as it fades. */
 const ECHO_ZOOM_GROW = 0.11;
+/** Bloom strength at slider 1. */
+const BLOOM_STRENGTH = 0.32;
+const BLOOM_RADIUS = 0.55;
+const BLOOM_THRESHOLD = 0.62;
+/** Colour palettes get a gentler tone curve than the noir S-curve. */
+const COLOUR_CURVE = 0.45;
+/** Ink reach in 1080p pixels at spread 0 and 1. */
+const INK_REACH = { min: 10, max: 52 } as const;
+/** Ink boils (re-seeds its wobble) every this many frames, like hand-redrawn animation. */
+const INK_BOIL_FRAMES = 6;
+const PAPER = new THREE.Vector3(0.93, 0.9, 0.83);
+const INK = new THREE.Vector3(0.07, 0.065, 0.08);
 
-const BLUR_SHADER = {
-  uniforms: {
-    tDiffuse: { value: null },
-    resolution: { value: new THREE.Vector2(1, 1) },
-    dir: { value: new THREE.Vector2(1, 0) },
-    strength: { value: 0 },
-    band: { value: TILT_BAND },
-    saturation: { value: 1 },
-    contrast: { value: 1 },
-  },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }`,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform vec2 resolution;
-    uniform vec2 dir;
-    uniform float strength;
-    uniform float band;
-    uniform float saturation;
-    uniform float contrast;
-    varying vec2 vUv;
-    const int TAPS = 7;
-    // Linear-light mid grey: contrast pivots here so the overall exposure stays put.
-    const float MID = 0.214;
-    void main() {
-      float y = abs(vUv.y * 2.0 - 1.0);
-      float t = clamp((y - band) / (1.0 - band), 0.0, 1.0);
-      float radius = strength * t * t * (3.0 - 2.0 * t) * resolution.y;
-      vec2 stepUv = dir * (radius / float(TAPS)) / resolution;
-      vec4 sum = vec4(0.0);
-      float total = 0.0;
-      for (int i = -TAPS; i <= TAPS; i++) {
-        float x = float(i) / float(TAPS);
-        float w = exp(-2.5 * x * x);
-        sum += texture2D(tDiffuse, vUv + stepUv * float(i)) * w;
-        total += w;
-      }
-      vec4 c = sum / total;
-      float luma = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
-      c.rgb = mix(vec3(luma), c.rgb, saturation);
-      c.rgb = max(vec3(0.0), (c.rgb - MID) * contrast + MID);
-      gl_FragColor = c;
-    }`,
-};
+const unit = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 
-// Runs after OutputPass, so it works on display (sRGB) values: grain, halation and contrast read as on film.
-const NOIR_SHADER = {
-  uniforms: {
-    tDiffuse: { value: null },
-    resolution: { value: new THREE.Vector2(1, 1) },
-    amount: { value: 0 },
-    echo: { value: 0 },
-    echoZoom: { value: ECHO_ZOOM_MIN },
-    echoAngle: { value: 0 },
-    selective: { value: 0 },
-    seed: { value: 0 },
-  },
-  vertexShader: BLUR_SHADER.vertexShader,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform vec2 resolution;
-    uniform float amount;
-    uniform float echo;
-    uniform float echoZoom;
-    uniform float echoAngle;
-    uniform float selective;
-    uniform float seed;
-    varying vec2 vUv;
-    const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
-    float hash(vec2 p) {
-      p = fract(p * vec2(443.897, 441.423));
-      p += dot(p, p.yx + 19.19);
-      return fract((p.x + p.y) * p.x);
-    }
-    float redness(vec3 c) {
-      return smoothstep(0.18, 0.55, c.r - max(c.g, c.b));
-    }
-    void main() {
-      vec4 src = texture2D(tDiffuse, vUv);
-      float l = dot(src.rgb, LUMA);
-      float redMask = selective * redness(src.rgb);
-
-      // Dual-radius film halation: tight inner bloom + wide soft mist around lamps, windows and moon.
-      float glowInner = 0.0;
-      float glowOuter = 0.0;
-      float redHalo = 0.0;
-      float pxScale = resolution.y / 720.0;
-      vec2 r1 = vec2(5.5 * pxScale) / resolution;
-      vec2 r2 = vec2(17.0 * pxScale) / resolution;
-      for (int i = 0; i < 8; i++) {
-        float a = float(i) * 0.7853982;
-        vec2 dir = vec2(cos(a), sin(a));
-        vec3 s1 = texture2D(tDiffuse, vUv + r1 * dir).rgb;
-        vec3 s2 = texture2D(tDiffuse, vUv + r2 * dir).rgb;
-        glowInner += max(0.0, dot(s1, LUMA) - 0.68);
-        glowOuter += max(0.0, dot(s2, LUMA) - 0.72);
-        if (selective > 0.5) {
-          redHalo += redness(s1) * 0.65 + redness(s2) * 0.35;
-        }
-      }
-      l += glowInner * 0.11 + glowOuter * 0.075;
-
-      // Trippy beat ghost: enlarged AND slightly rotated copy of the frame laid over as light.
-      vec2 centered = (vUv - 0.5) / (1.0 + echoZoom);
-      float ca = cos(echoAngle);
-      float sa = sin(echoAngle);
-      vec2 aspectFix = vec2(resolution.x / resolution.y, 1.0);
-      vec2 rot = mat2(ca, -sa, sa, ca) * (centered * aspectFix);
-      vec2 ghostUv = clamp(0.5 + rot / aspectFix, 0.001, 0.999);
-      vec3 ghostCol = texture2D(tDiffuse, ghostUv).rgb;
-      float ghostL = dot(ghostCol, LUMA);
-      l = 1.0 - (1.0 - l) * (1.0 - ghostL * echo);
-      if (selective > 0.5) {
-        redHalo += redness(ghostCol) * echo * 1.4;
-      }
-
-      // Silver-gelatin S-curve: deep velvety blacks and crisp luminous highlights.
-      l = smoothstep(0.055, 0.92, l);
-      l = mix(l, l * l * (3.0 - 2.0 * l), 0.25);
-
-      // Subtle projector gate flicker.
-      l *= 1.0 + 0.045 * (hash(vec2(seed, 3.1)) - 0.5);
-
-      // Optical lens vignette: frames the action and deepens corner shadows.
-      vec2 d = (vUv - 0.5) * vec2(resolution.x / resolution.y, 1.0);
-      float vig = mix(1.0, smoothstep(1.18, 0.28, length(d)), 0.58);
-      l *= vig;
-
-      // Rare, fleeting vertical 35mm emulsion scratch.
-      float scratchX = hash(vec2(floor(seed * 24.0), 9.7));
-      float scratchDist = abs(vUv.x - scratchX) * resolution.x;
-      float scratchOn = step(0.84, hash(vec2(floor(seed * 24.0), 4.3)));
-      float scratch = scratchOn * (1.0 - smoothstep(0.0, 1.2, scratchDist)) * 0.16;
-      l += scratch;
-
-      // Organic 35mm film grain: strongest in the mid tones, clean in deep shadows and pure white.
-      float g = hash(floor(vUv * resolution / 1.4) + seed * 17.0) - 0.5;
-      float grain = g * 0.2 * (1.0 - 0.72 * abs(l * 2.0 - 1.0));
-      l = clamp(l + grain, 0.0, 1.0);
-
-      vec3 outCol = vec3(l);
-      if (selective > 0.5) {
-        // Sin City selective crimson: scarf, neon and exit signs stay razor-red with a subtle red bloom.
-        vec3 crimson = vec3(
-          clamp(src.r * 1.15 * vig + grain * 0.5, 0.0, 1.0),
-          clamp(src.g * 0.35 * vig, 0.0, 1.0),
-          clamp(src.b * 0.35 * vig, 0.0, 1.0)
-        );
-        outCol = mix(outCol, crimson, clamp(redMask, 0.0, 1.0));
-        outCol += vec3(0.24, 0.015, 0.025) * min(1.0, redHalo * 0.14) * vig;
-      }
-
-      gl_FragColor = vec4(mix(src.rgb, clamp(outCol, 0.0, 1.0), amount), src.a);
-    }`,
-};
+function makeNoiseTexture(): THREE.DataTexture {
+  const tex = new THREE.DataTexture(bakeNoiseTile(), NOISE_TILE, NOISE_TILE, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: MSAA_SAMPLES });
@@ -208,53 +83,103 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
   const across = new ShaderPass(BLUR_SHADER);
   const down = new ShaderPass(BLUR_SHADER);
   down.uniforms.dir.value.set(0, 1);
-  composer.addPass(renderPass);
-  composer.addPass(across);
-  composer.addPass(down);
-  composer.addPass(new OutputPass());
-  const trails = new AfterimagePass(NOIR_TRAIL);
-  const noir = new ShaderPass(NOIR_SHADER);
-  composer.addPass(trails);
-  composer.addPass(noir);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM_STRENGTH, BLOOM_RADIUS, BLOOM_THRESHOLD);
+  const trails = new AfterimagePass(DEFAULT_POST.trails);
+  const grade = new ShaderPass(GRADE_SHADER);
+  const ink = new ShaderPass(INK_SHADER);
+  const bleed = new ShaderPass(BLEED_SHADER);
+  for (const pass of [renderPass, across, down, bloom, new OutputPass(), trails, grade, ink, bleed]) composer.addPass(pass);
+  // Baked lazily: the plain colour path never pays for it.
+  let noise: THREE.DataTexture | null = null;
   let frame = 0;
+  const resPasses = [across, down, grade, ink, bleed];
+  const toneHigh = new THREE.Vector3();
+  const toneShadow = new THREE.Vector3();
 
   return {
     setSize(width, height) {
       composer.setSize(width, height);
-      for (const pass of [across, down, noir]) pass.uniforms.resolution.value.set(width, height);
+      for (const pass of resPasses) pass.uniforms.resolution.value.set(width, height);
     },
     render(scene, camera, look) {
-      const unit = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+      const p = look.post ?? DEFAULT_POST;
       const a = unit(look.tiltShift);
       const n = unit(look.noir);
+      const graded = p.colour ? 1 : n;
+      if (!noise) {
+        noise = makeNoiseTexture();
+        for (const pass of [grade, ink, bleed]) pass.uniforms.tNoise.value = noise;
+      }
       renderPass.scene = scene;
       renderPass.camera = camera;
       // Passes that would do nothing are switched off; the composer sends the last live one to screen.
       across.enabled = down.enabled = a > 0;
       for (const pass of [across, down]) pass.uniforms.strength.value = a * TILT_MAX_BLUR;
-      // The grade runs once, on the second pass.
+      // The miniature grade runs once, on the second pass.
       down.uniforms.saturation.value = 1 + MINI_SATURATION * a;
       down.uniforms.contrast.value = 1 + MINI_CONTRAST * a;
-      trails.enabled = noir.enabled = n > 0;
+
+      bloom.enabled = graded > 0 && p.bloom > 0;
+      bloom.strength = BLOOM_STRENGTH * p.bloom * graded;
+
+      trails.enabled = graded > 0 && p.trails > 0.01;
+      trails.uniforms.damp.value = p.trails * graded;
+
+      grade.enabled = graded > 0;
       const echo = Number.isFinite(look.echo) ? Math.max(0, look.echo) : 0;
       const echoNorm = Math.min(1, echo / NOIR_MAX_ECHO);
-      noir.uniforms.amount.value = n;
-      noir.uniforms.echo.value = echo;
-      noir.uniforms.echoZoom.value = ECHO_ZOOM_MIN + ECHO_ZOOM_GROW * (1 - echoNorm);
+      const u = grade.uniforms;
+      // With the colour grade on, the noir share of a palette fade decides how grey it goes.
+      const mono = p.colour ? n : 1;
+      u.amount.value = graded;
+      u.mono.value = mono;
+      u.echo.value = echo;
+      u.echoZoom.value = ECHO_ZOOM_MIN + ECHO_ZOOM_GROW * (1 - echoNorm);
       // Slight alternating twist on each beat echo so the ghost feels dreamlike and disorienting.
-      noir.uniforms.echoAngle.value = echoNorm > 0.01 ? 0.045 * (1 - echoNorm) * (frame % 2 === 0 ? 1 : -1) : 0;
-      noir.uniforms.selective.value = look.selectiveColor ? 1 : 0;
+      u.echoAngle.value = echoNorm > 0.01 ? 0.045 * (1 - echoNorm) * (frame % 2 === 0 ? 1 : -1) : 0;
+      u.selective.value = look.selectiveColor ? 1 : 0;
+      u.halation.value = p.bloom;
+      u.curve.value = p.contrast * (COLOUR_CURVE + (1 - COLOUR_CURVE) * mono);
+      u.exposure.value = p.exposure;
+      u.saturation.value = p.saturation;
+      u.vignette.value = p.vignette;
+      u.flicker.value = p.flicker;
+      u.scratches.value = p.scratches;
+      u.grain.value = p.grain;
+      u.grainSize.value = p.grainSize;
+      u.paper.value = p.texture;
+      u.aberration.value = p.aberration;
+      const tone = TONES[p.tone];
+      const toneMix = p.tone === 'neutral' ? 0 : p.toneAmount;
+      u.toneAmount.value = toneMix;
+      u.toneShadow.value.set(...tone.shadow);
+      u.toneHigh.value.set(...tone.high);
+
+      const inkOn = graded > 0 && p.ink > 0.001;
+      ink.enabled = bleed.enabled = inkOn;
+      if (inkOn) {
+        const boil = Math.floor(frame / INK_BOIL_FRAMES);
+        const sx = ((boil * 0.618034) % 1) * 7.3;
+        const sy = ((boil * 0.414214) % 1) * 5.1;
+        ink.uniforms.seed.value.set(sx, sy);
+        bleed.uniforms.seed.value.set(sx, sy);
+        bleed.uniforms.amount.value = p.ink * graded;
+        bleed.uniforms.radius.value = INK_REACH.min + (INK_REACH.max - INK_REACH.min) * p.inkSpread;
+        toneHigh.set(...tone.high).multiplyScalar(0.94);
+        toneShadow.set(...tone.shadow).multiplyScalar(0.3);
+        bleed.uniforms.paperColour.value.copy(PAPER).lerp(toneHigh, toneMix);
+        bleed.uniforms.inkColour.value.copy(INK).lerp(toneShadow, toneMix);
+      }
+
       frame = (frame + 1) % 9973;
-      noir.uniforms.seed.value = (frame * 0.6180339) % 1;
+      u.seed.value = (frame * 0.6180339) % 1;
       composer.render();
     },
     dispose() {
       composer.dispose();
       target.dispose();
-      across.dispose();
-      down.dispose();
-      trails.dispose();
-      noir.dispose();
+      for (const pass of [across, down, bloom, trails, grade, ink, bleed]) pass.dispose();
+      noise?.dispose();
     },
   };
 }

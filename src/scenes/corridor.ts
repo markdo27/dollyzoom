@@ -1,7 +1,7 @@
 // An original office corridor: portal frames every 8 m, doors on both sides, ceiling panels and an
 // exit at the far end. Thick walls and slabs fill the flat view so its edges never show the void.
 import { PartBuilder, type BuiltPart } from '../builder';
-import type { LightBeam, SceneDef } from './types';
+import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { scaleShots } from './shots';
 
@@ -190,10 +190,18 @@ const CORRIDOR_LIGHTS: readonly LightBeam[] = [
   { x: 0, y: 2.55, z: -43.05, width: 1.6, height: 2.55, signal: true },
 ];
 
+const CORRIDOR_SIGNS: readonly SignSpot[] = [
+  { x: -W, y: 2.35, z: -13, w: 1.8, h: 0.42, face: 'left', style: 'board', slot: 0 },
+  { x: W, y: 2.3, z: -27, w: 2.2, h: 0.55, face: 'right', style: 'neon', slot: 2, broken: true },
+  { x: -W, y: 2.3, z: -45, w: 2.2, h: 0.55, face: 'left', style: 'neon', slot: 3 },
+  { x: 0, y: 2.25, z: -LEN, w: 2.2, h: 0.5, face: 'front', style: 'board', slot: 1 },
+];
+
 export const corridor: SceneDef = {
   id: 'corridor',
   name: 'Hành lang',
   bounds: [-OUT, OUT, BELOW, ABOVE, -LEN - 0.4, 0],
+  signs: CORRIDOR_SIGNS,
   build: buildCorridor,
   framings: {
     '16:9': { halfHeight: 1.9, centre: [0, 1.5, 0] },

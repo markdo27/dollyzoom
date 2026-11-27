@@ -3,7 +3,7 @@
 // patrolling searchlight helicopter gliding down the skyscraper canyon.
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
-import type { LightBeam, SceneDef } from './types';
+import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
 
@@ -258,10 +258,20 @@ const ROOFTOP_LIGHTS: readonly LightBeam[] = [
   { x: -4.75, y: 3.12, z: -18.85, width: 2.6, height: 3.2, tilt: -0.18 },
 ];
 
+const ROOFTOP_SIGNS: readonly SignSpot[] = [
+  { x: 6.3, y: 11.6, z: -25, w: 16, h: 1.8, face: 'right', style: 'neon', slot: 2 },
+  { x: -4.92, y: 3.25, z: -19.6, w: 2.4, h: 0.55, face: 'right', style: 'board', slot: 0 },
+  { x: -6.6, y: 7.3, z: -31.9, w: 2.8, h: 1.1, face: 'front', style: 'neon', slot: 1, broken: true },
+  { x: -18, y: 20, z: -80, w: 14, h: 3.4, face: 'front', style: 'neon', slot: 0 },
+  { x: 20, y: 15, z: -100, w: 3, h: 12, face: 'front', style: 'blade', slot: 3 },
+  { x: 0, y: 26, z: -150, w: 22, h: 5, face: 'front', style: 'marquee', slot: 1 },
+];
+
 export const rooftop: SceneDef = {
   id: 'rooftop',
   name: 'Sân thượng mưa đêm',
   bounds: [-46, 46, DROP, 48, -SKY_LEN, 0],
+  signs: ROOFTOP_SIGNS,
   build: buildRooftop,
   framings: {
     '16:9': { halfHeight: 5.8, centre: [0, 4.4, 0] },

@@ -12,10 +12,14 @@ export interface Atmosphere {
     readonly selectiveColor: boolean;
     readonly beats: number;
     readonly aimZ: number;
+    /** Post Process fog slider, 0..2: scales the shafts and rain. */
+    readonly fog?: number;
   }): void;
   dispose(): void;
 }
 
+/** Share of a beat the shaft pulse takes to swell. */
+const PULSE_ATTACK = 0.06;
 const RAIN_COUNT = 520;
 const RAIN_SPAN_X = 24;
 const RAIN_SPAN_Y = 20;
@@ -178,26 +182,29 @@ export function createAtmosphere(def: SceneDef): Atmosphere {
 
   return {
     group,
-    update({ noir, selectiveColor, beats, aimZ }) {
-      const on = noir > 0.001;
+    update({ noir, selectiveColor, beats, aimZ, fog = 1 }) {
+      const on = noir > 0.001 && fog > 0.001;
       group.visible = on;
       if (!on) return;
-      // Subtle breathing pulse locked to the beat so light shafts feel alive.
+      // Subtle breathing pulse locked to the beat so light shafts feel alive. A short attack
+      // ramps it up instead of jumping on the beat, which read as a flicker.
       const phase = beats - Math.floor(beats);
-      const pulse = 1 + 0.14 * Math.exp(-5 * phase);
+      const swell = phase < PULSE_ATTACK ? phase / PULSE_ATTACK : Math.exp(-5 * (phase - PULSE_ATTACK));
+      const pulse = 1 + 0.14 * swell;
+      const shafts = noir * fog;
       if (beams.plainMat) {
-        beams.plainMat.uniforms.uOpacity.value = 0.13 * noir * pulse;
+        beams.plainMat.uniforms.uOpacity.value = 0.13 * shafts * pulse;
         beams.plainMat.uniforms.uAimZ.value = aimZ;
       }
       if (beams.signalMat) {
         beams.signalMat.uniforms.uColor.value.setHex(selectiveColor ? 0xff1e2d : 0xe8eef6);
-        beams.signalMat.uniforms.uOpacity.value = (selectiveColor ? 0.2 : 0.13) * noir * pulse;
+        beams.signalMat.uniforms.uOpacity.value = (selectiveColor ? 0.2 : 0.13) * shafts * pulse;
         beams.signalMat.uniforms.uAimZ.value = aimZ;
       }
       if (rain) {
         rain.mat.uniforms.uFall.value = beats * 5.8;
         rain.mat.uniforms.uAimZ.value = aimZ;
-        rain.mat.uniforms.uOpacity.value = 0.34 * noir;
+        rain.mat.uniforms.uOpacity.value = 0.34 * noir * Math.min(1.5, 0.5 + 0.5 * fog);
       }
     },
     dispose() {

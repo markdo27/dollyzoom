@@ -48,6 +48,29 @@ export interface LightBeam {
   readonly signal?: boolean;
 }
 
+/** Neon tubes on a raceway, a lit box board, a vertical blade sign, or a marquee with chasing bulbs. */
+export type SignStyle = 'neon' | 'board' | 'blade' | 'marquee';
+/** Which way the sign's face looks: toward the camera (+z), or across the set from a side wall. */
+export type SignFace = 'front' | 'left' | 'right';
+
+/** A city sign hung in a scene. Its text comes from one of the four editable sign slots. */
+export interface SignSpot {
+  /** Centre of the sign face, metres. */
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  /** Width along the face and height, metres. */
+  readonly w: number;
+  readonly h: number;
+  /** front = faces +z; left = on a left wall facing +x; right = on a right wall facing -x. */
+  readonly face: SignFace;
+  readonly style: SignStyle;
+  /** Which editable text, 0..3. */
+  readonly slot: number;
+  /** This one buzzes and drops out now and then, like a failing tube. */
+  readonly broken?: boolean;
+}
+
 export interface SceneDef {
   readonly id: string;
   readonly name: string;
@@ -73,4 +96,6 @@ export interface SceneDef {
   readonly mover?: Mover;
   /** Optional raised camera, picked per scene in the camera panel. */
   readonly highAngle?: HighAngle;
+  /** City signs whose text the user can edit. */
+  readonly signs?: readonly SignSpot[];
 }

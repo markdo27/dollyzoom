@@ -4,7 +4,7 @@
 // and a classic yellow cab cruising down the wet asphalt.
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
-import type { LightBeam, SceneDef } from './types';
+import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { scaleShots } from './shots';
 
@@ -230,10 +230,20 @@ const ALLEY_LIGHTS: readonly LightBeam[] = [
   { x: -(W - 0.85), y: 6.2, z: -48, width: 3.4, height: 6.2, tilt: 0.26, signal: true },
 ];
 
+const ALLEY_SIGNS: readonly SignSpot[] = [
+  { x: -W, y: 3.1, z: -9, w: 2.8, h: 0.75, face: 'left', style: 'neon', slot: 2 },
+  { x: -(W - 0.8), y: 6.0, z: -38, w: 0.9, h: 3.2, face: 'front', style: 'blade', slot: 0, broken: true },
+  { x: W, y: 3.2, z: -40, w: 3.2, h: 0.9, face: 'right', style: 'board', slot: 1 },
+  { x: W - 0.8, y: 5.8, z: -57, w: 0.9, h: 3.0, face: 'front', style: 'blade', slot: 3 },
+  { x: -W, y: 3.3, z: -74, w: 3.4, h: 0.9, face: 'left', style: 'neon', slot: 1 },
+  { x: 0, y: 8.6, z: -LEN + 2, w: 7.6, h: 2.0, face: 'front', style: 'marquee', slot: 2 },
+];
+
 export const alley: SceneDef = {
   id: 'alley',
   name: 'Hẻm New York',
   bounds: [-(W + DEEP), W + DEEP, -2, 34, -LEN - 6, 0],
+  signs: ALLEY_SIGNS,
   build: buildAlley,
   framings: {
     '16:9': { halfHeight: 4.2, centre: [0, 3.2, 0] },

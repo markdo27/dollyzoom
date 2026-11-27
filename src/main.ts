@@ -11,11 +11,17 @@ import { noirEchoAt, punchAt, rollAt, zoomFrustum } from './lens-fx';
 import { NEUTRAL_ADJUST, adjustFraming, blendFraming, highAngleView, vertigoFraming, type CameraAdjust } from './camera-adjust';
 import { attachCameraControls, type DragMode } from './camera-controls';
 import { createMusicEngine, type MusicKind } from './audio/engine';
-import { LOOP_BEATS, sectionAt } from './audio/synth';
+import { TRACKS, TRACK_IDS, isStems, isTrackId, trackSectionAt, type TrackId } from './audio/tracks';
 import { DANCE_STYLES, travelAt, type DanceStyle } from './dance';
 import { routePoint } from './route';
 import { performerAt } from './performer';
 import { ACT_TITLES, storyAt } from './story';
+import { DANCER_IDS, DANCER_NAMES, isDancerId } from './scenes/person';
+import { QUALITIES, type Quality } from './settings';
+import { createGovernor } from './quality';
+import { initTabs } from './ui/tabs';
+import { createPostPanel } from './ui/post-panel';
+import { createSignInputs } from './ui/sign-inputs';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -69,6 +75,9 @@ let recording: { rec: Recording; endBeat: number; endAt: number; name: string } 
 
 const view = createSceneView(canvas);
 const music = createMusicEngine();
+const gov = createGovernor(settings.quality);
+const postPanel = createPostPanel($('postPanel'), (post) => update({ post }));
+const signInputs = createSignInputs($('signInputs'), (signs) => update({ signs }));
 
 const scene = (): SceneDef => SCENES[settings.scene];
 const camera = (): CameraAdjust => settings.cameras[settings.scene];
@@ -101,6 +110,12 @@ function update(patch: Partial<Settings>): void {
   if (settings.scene !== before.scene) view.setScene(scene());
   if (settings.aspect !== before.aspect) layout();
   if (settings.bpm !== before.bpm) music.retempo(settings.bpm, beats);
+  if (settings.dancer !== before.dancer) view.setDancer(settings.dancer);
+  if (settings.signs !== before.signs) view.setSigns(settings.signs);
+  if (settings.quality !== before.quality) {
+    gov.setMode(settings.quality);
+    layout();
+  }
   syncControls();
 }
 
@@ -115,7 +130,7 @@ const secondsFor = (b: number): number => b * beatLength(settings.bpm) + music.b
 
 /** Loads the chosen music if it is not loaded yet. Must run inside a user gesture the first time. */
 async function ensureMusic(): Promise<void> {
-  if (musicChoice === 'synth' && music.kind() !== 'synth') await music.useSynth(settings.bpm);
+  if (musicChoice === 'synth' && music.kind() !== 'synth') await music.useSynth(settings.bpm, settings.track, settings.stems);
 }
 
 async function playMusicAt(b: number): Promise<void> {
@@ -158,11 +173,28 @@ async function chooseMusic(kind: MusicKind): Promise<void> {
     songText = '';
     setStatus('Đã tắt nhạc.');
   } else {
-    await music.useSynth(settings.bpm);
+    await music.useSynth(settings.bpm, settings.track, settings.stems);
     if (playing) await playMusicAt(beats);
-    setStatus(`Nhạc synthwave 128 nhịp theo ${settings.bpm} BPM.`);
+    setStatus(`Nhạc ${TRACKS[settings.track].name} theo ${settings.bpm} BPM.`);
   }
   syncControls();
+}
+
+/** Swaps the built-in song on the same beat; each song also brings its own tempo. */
+async function chooseTrack(id: TrackId): Promise<void> {
+  if (id === settings.track) return;
+  update({ track: id, bpm: TRACKS[id].suggestedBpm });
+  if (music.kind() !== 'synth') {
+    setStatus(`Đã chọn ${TRACKS[id].name}, ${settings.bpm} BPM. Bấm Chạy để nghe.`);
+    return;
+  }
+  setStatus(`Đang dựng bài ${TRACKS[id].name}...`);
+  try {
+    await music.setTrack(id, settings.stems);
+    if (settings.track === id) setStatus(`Nhạc ${TRACKS[id].name} theo ${settings.bpm} BPM.`);
+  } catch (err) {
+    setStatus(errorText(err, 'Không dựng được bài này.'), true);
+  }
 }
 
 async function loadSong(file: File): Promise<void> {
@@ -210,7 +242,9 @@ function fitViewport(): void {
 
 function layout(): void {
   const out = OUTPUTS[settings.aspect];
-  view.setSize(out.width, out.height);
+  // The governor lowers the internal resolution on a struggling device; CSS keeps the on-screen size.
+  const k = gov.scale;
+  view.setSize(Math.round(out.width * k), Math.round(out.height * k));
   fitViewport();
 }
 
@@ -311,6 +345,7 @@ function renderAt(b: number): void {
     selectiveColor,
     aimZ: f.centre[2],
     beats: setBeats,
+    post: settings.post,
   });
 
   // Update the Story Act Title Card only when the act actually changes.
@@ -328,9 +363,8 @@ function renderAt(b: number): void {
 
   // Update the built-in track structure indicator when synth is selected.
   if (musicChoice === 'synth') {
-    const sec = sectionAt(b);
-    const bar = Math.floor((((b % LOOP_BEATS) + LOOP_BEATS) % LOOP_BEATS) / 4) + 1;
-    const text = `Đoạn: ${sec.name} (ô nhịp ${bar}/32)`;
+    const at = trackSectionAt(settings.track, b);
+    const text = `Đoạn ${at.index + 1}/${TRACKS[settings.track].sections.length}: ${at.section.name} (ô nhịp ${at.bar}/${at.bars})`;
     if (text !== lastSection) {
       lastSection = text;
       synthSectionEl.textContent = text;
@@ -348,15 +382,24 @@ function renderAt(b: number): void {
   }
 }
 
+let lastInfo = 0;
+
 function frame(now: number): void {
-  const dt = Math.min(0.1, (now - lastFrame) / 1000);
+  const rawMs = now - lastFrame;
+  const dt = Math.min(0.1, rawMs / 1000);
   lastFrame = now;
+  if (gov.tick(rawMs)) layout();
+  if (now - lastInfo > 1000) {
+    lastInfo = now;
+    showQuality();
+  }
   if (playing) {
     // A recording takes the audio before the speaker delay, so it lines the picture up with that.
     const pos = music.position(!recording);
     beats = pos !== null ? (pos - music.beatOffset() - settings.syncMs / 1000) / beatLength(settings.bpm) : beats + dt / beatLength(settings.bpm);
   }
   renderAt(beats);
+  (window as unknown as { __dzBeat?: number }).__dzBeat = beats;
   // A song shorter than the clip loops back to its start, so the clip also ends on wall time.
   if (recording && (beats >= recording.endBeat || now >= recording.endAt)) void finishRecording();
   requestAnimationFrame(frame);
@@ -371,6 +414,15 @@ function setLocked(locked: boolean): void {
     .forEach((el) => {
       el.disabled = locked;
     });
+  // Recording renders at full size, whatever the governor picked for live preview.
+  gov.setRecording(locked);
+  layout();
+}
+
+function showQuality(): void {
+  const pct = Math.round(gov.scale * 100);
+  const fps = Math.round(1000 / Math.max(1, gov.frameMs));
+  $('qualityInfo').textContent = `Độ phân giải dựng: ${pct}% · khoảng ${fps} khung/giây`;
 }
 
 async function finishRecording(): Promise<void> {
@@ -397,6 +449,9 @@ async function startRecord(): Promise<void> {
     lastBeat = -1;
     await playMusicAt(0);
     const withAudio = music.kind() !== 'none' ? music.stream() : null;
+    // Full size before the stream starts, so the clip never changes resolution part way in.
+    gov.setRecording(true);
+    layout();
     const rec = startRecording(canvas, 60, withAudio);
     const seconds = settings.recordBeats * beatLength(settings.bpm);
     recording = {
@@ -408,6 +463,8 @@ async function startRecord(): Promise<void> {
     setLocked(true);
     setStatus(`Đang ghi ${settings.recordBeats} nhịp${withAudio ? ' kèm nhạc' : ''}...`);
   } catch (err) {
+    gov.setRecording(false);
+    layout();
     setStatus(errorText(err, 'Không bắt đầu ghi được.'), true);
   }
 }
@@ -489,6 +546,10 @@ function syncControls(): void {
   $('moverLabel').textContent = def.mover?.label ?? '';
   $<HTMLSelectElement>('scene').value = s.scene;
   $<HTMLSelectElement>('danceStyle').value = s.danceStyle;
+  $<HTMLSelectElement>('dancer').value = s.dancer;
+  $<HTMLSelectElement>('quality').value = s.quality;
+  postPanel.sync(s.post);
+  signInputs.sync(s.signs);
   $<HTMLSelectElement>('palette').value = String(s.palette);
   const every = $<HTMLSelectElement>('paletteEvery');
   every.value = String(s.paletteEvery);
@@ -498,6 +559,11 @@ function syncControls(): void {
   $<HTMLSelectElement>('recordBeats').value = String(s.recordBeats);
   musicSelect.value = musicChoice;
   $('songWrap').classList.toggle('hidden', musicChoice !== 'file');
+  $('trackWrap').classList.toggle('hidden', musicChoice !== 'synth');
+  $<HTMLSelectElement>('track').value = s.track;
+  $<HTMLSelectElement>('stems').value = s.stems;
+  const t = TRACKS[s.track];
+  $('trackInfo').textContent = `${t.genre}, ${t.beats / 4} ô nhịp, hợp nhất quanh ${t.suggestedBpm} BPM.`;
   $('songInfo').textContent = songText;
   $('pick').textContent = songText ? 'Đổi bài' : 'Chọn bài';
   $('modeMove').setAttribute('aria-pressed', String(dragMode === 'move'));
@@ -557,6 +623,18 @@ function bindCamera(): void {
 
 function bindMusic(): void {
   musicSelect.addEventListener('change', () => void chooseMusic(musicSelect.value as MusicKind));
+  const trackSel = $<HTMLSelectElement>('track');
+  trackSel.replaceChildren(...TRACK_IDS.map((id) => new Option(TRACKS[id].name, id)));
+  trackSel.addEventListener('change', () => {
+    if (isTrackId(trackSel.value)) void chooseTrack(trackSel.value);
+  });
+  const stemsSel = $<HTMLSelectElement>('stems');
+  stemsSel.addEventListener('change', () => {
+    if (!isStems(stemsSel.value)) return;
+    update({ stems: stemsSel.value });
+    music.setStems(stemsSel.value);
+    setStatus(stemsSel.value === 'beat' ? 'Chỉ phát phần beat.' : 'Phát cả bài.');
+  });
   musicFile.addEventListener('change', () => {
     const file = musicFile.files?.[0];
     if (file) void loadSong(file);
@@ -577,6 +655,17 @@ function bind(): void {
   palette.replaceChildren(...PALETTES.map((p, i) => new Option(p.name, String(i))));
   $<HTMLSelectElement>('scene').replaceChildren(...SCENE_IDS.map((id) => new Option(SCENES[id].name, id)));
   $<HTMLSelectElement>('danceStyle').replaceChildren(...DANCE_STYLES.map((st) => new Option(st.name, st.id)));
+  $<HTMLSelectElement>('dancer').replaceChildren(...DANCER_IDS.map((id) => new Option(DANCER_NAMES[id], id)));
+  $<HTMLSelectElement>('dancer').addEventListener('change', (e) => {
+    const id = (e.target as HTMLSelectElement).value;
+    if (isDancerId(id)) update({ dancer: id });
+  });
+  $<HTMLSelectElement>('quality').addEventListener('change', (e) => {
+    const q = (e.target as HTMLSelectElement).value;
+    if ((QUALITIES as readonly string[]).includes(q)) update({ quality: q as Quality });
+  });
+  const panelEl = document.querySelector<HTMLElement>('.panel');
+  if (panelEl) initTabs(panelEl);
   const onRange = (id: string, key: keyof Settings): void => {
     $<HTMLInputElement>(id).addEventListener('input', (e) => update({ [key]: Number((e.target as HTMLInputElement).value) }));
   };
@@ -639,6 +728,8 @@ function bind(): void {
   });
 }
 
+view.setDancer(settings.dancer);
+view.setSigns(settings.signs);
 view.setScene(scene());
 bind();
 syncControls();

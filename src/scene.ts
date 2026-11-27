@@ -5,9 +5,11 @@ import type { CameraPose } from './camera-math';
 import type { ResolvedColors } from './palette';
 import type { BuiltPart } from './builder';
 import type { SceneDef } from './scenes';
-import { buildPerson, type PersonRig } from './scenes/person';
+import { DEFAULT_DANCER, buildPerson, type DancerId, type PersonRig } from './scenes/person';
+import { createSignage, type Signage } from './signage';
 import type { Performer } from './performer';
-import { createPostChain } from './post';
+import { createPostChain, postActive } from './post';
+import type { PostSettings } from './post-settings';
 import { hazeUniforms } from './haze';
 import { createAtmosphere, type Atmosphere } from './atmosphere';
 
@@ -33,6 +35,8 @@ export interface LensFrame {
   readonly aimZ?: number;
   /** Beat clock for atmospheric light pulses and rain fall. */
   readonly beats?: number;
+  /** Post Process tab values (grade, bloom, fog, ink). */
+  readonly post?: PostSettings;
 }
 
 export interface SceneView {
@@ -44,11 +48,17 @@ export interface SceneView {
   setMoverZ(z: number | null): void;
   /** Places the travelling lead dancer and optional shadow follower. */
   setCast(cast: CastFrame): void;
+  /** Swaps the dancer model, keeping both rigs' visibility. */
+  setDancer(id: DancerId): void;
+  /** Text for the four sign slots (empty string = dark sign). */
+  setSigns(texts: readonly string[]): void;
   render(pose: CameraPose, fx?: LensFrame): void;
   dispose(): void;
 }
 
 const VIEW_AXIS = new THREE.Vector3(0, 0, 1);
+/** Depth haze on colour palettes when the colour grade is on (noir gets the full 1). */
+const COLOUR_HAZE = 0.55;
 
 function disposeObject(obj: THREE.Object3D): void {
   obj.traverse((o) => {
@@ -69,7 +79,7 @@ function disposePart(part: BuiltPart): void {
 }
 
 export function createSceneView(canvas: HTMLCanvasElement): SceneView {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const post = createPostChain(renderer);
@@ -86,6 +96,9 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
   /** Groups added straight to the scene (rig limbs hang below these). */
   let roots: THREE.Object3D[] = [];
   let lastColors: ResolvedColors | null = null;
+  let dancer: DancerId = DEFAULT_DANCER;
+  let signage: Signage | null = null;
+  let signTexts: readonly string[] = [];
 
   const setColors = (c: ResolvedColors): void => {
     lastColors = c;
@@ -95,6 +108,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     }
     background.setHex(c.colors.dark, THREE.SRGBColorSpace);
     hazeUniforms.hazeColor.value.setHex(c.colors.dark, THREE.SRGBColorSpace);
+    signage?.setColors(c);
   };
 
   const clear = (): void => {
@@ -103,6 +117,8 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     if (lead) disposeObject(lead.root);
     if (follower) disposeObject(follower.root);
     atmosphere?.dispose();
+    signage?.dispose();
+    signage = null;
     roots = [];
     parts = [];
     mover = null;
@@ -122,19 +138,45 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       clear();
       const statics = def.build();
       mover = def.mover ? def.mover.build() : null;
-      lead = buildPerson('lead');
-      follower = buildPerson('shadow');
+      lead = buildPerson('lead', dancer);
+      follower = buildPerson('shadow', dancer);
       lead.root.visible = false;
       follower.root.visible = false;
       atmosphere = createAtmosphere(def);
       sceneDepth = Math.max(40, Math.abs(def.bounds[5] - def.bounds[4]));
       const solids = mover ? [statics, mover] : [statics];
       parts = [...solids, ...lead.parts, ...follower.parts];
-      roots = [...solids.map((s) => s.group), lead.root, follower.root, atmosphere.group];
+      signage = createSignage(def.signs ?? []);
+      signage.setTexts(signTexts);
+      roots = [...solids.map((s) => s.group), lead.root, follower.root, atmosphere.group, signage.group];
       for (const r of roots) scene.add(r);
       if (lastColors) setColors(lastColors);
     },
     setColors,
+    setDancer(id) {
+      if (id === dancer) return;
+      dancer = id;
+      if (!lead || !follower) return;
+      const old = [lead, follower];
+      const next = [buildPerson('lead', id), buildPerson('shadow', id)];
+      const oldParts = new Set(old.flatMap((r) => r.parts));
+      const oldRoots = new Set<THREE.Object3D>(old.map((r) => r.root));
+      old.forEach((rig, i) => {
+        next[i].root.visible = rig.root.visible;
+        scene.remove(rig.root);
+        for (const part of rig.parts) disposePart(part);
+        disposeObject(rig.root);
+      });
+      parts = [...parts.filter((p) => !oldParts.has(p)), ...next[0].parts, ...next[1].parts];
+      roots = [...roots.filter((r) => !oldRoots.has(r)), next[0].root, next[1].root];
+      [lead, follower] = next;
+      scene.add(lead.root, follower.root);
+      if (lastColors) setColors(lastColors);
+    },
+    setSigns(texts) {
+      signTexts = [...texts];
+      signage?.setTexts(signTexts);
+    },
     setMoverZ(z) {
       if (!mover) return;
       mover.group.visible = z !== null;
@@ -164,16 +206,22 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       const noir = fx.noir ?? 0;
       const aimZ = fx.aimZ ?? 0;
       const selectiveColor = fx.selectiveColor === true;
-      // Depth haze: softens far architecture into dark mist behind the aim plane during Noir.
-      hazeUniforms.hazeAmount.value = noir;
+      // Depth haze: softens far architecture into dark mist behind the aim plane during Noir
+      // (and on colour palettes when the Post Process grade is on). Above 1 the fog slider pulls
+      // the mist closer instead of overshooting its colour.
+      const fog = fx.post?.fog ?? 1;
+      const hazeBase = Math.max(noir, fx.post?.colour ? COLOUR_HAZE : 0);
+      const closer = fog > 1 ? 1 / (1 + (fog - 1) * 1.3) : 1;
+      hazeUniforms.hazeAmount.value = hazeBase * Math.min(1, fog);
       hazeUniforms.hazeAimZ.value = aimZ;
-      hazeUniforms.hazeNear.value = Math.min(14, sceneDepth * 0.1);
-      hazeUniforms.hazeFar.value = Math.min(125, sceneDepth * 0.78);
-      atmosphere?.update({ noir, selectiveColor, beats: fx.beats ?? 0, aimZ });
+      hazeUniforms.hazeNear.value = Math.min(14, sceneDepth * 0.1) * closer;
+      hazeUniforms.hazeFar.value = Math.min(125, sceneDepth * 0.78) * closer;
+      atmosphere?.update({ noir, selectiveColor, beats: fx.beats ?? 0, aimZ, fog });
+      signage?.update(fx.beats ?? 0);
 
-      const look = { tiltShift: fx.tiltShift ?? 0, noir, echo: fx.echo ?? 0, selectiveColor };
+      const look = { tiltShift: fx.tiltShift ?? 0, noir, echo: fx.echo ?? 0, selectiveColor, post: fx.post };
       // With no look on, the plain path keeps the original antialiased output exactly.
-      if (look.tiltShift > 0 || look.noir > 0) post.render(scene, camera, look);
+      if (postActive(look)) post.render(scene, camera, look);
       else renderer.render(scene, camera);
     },
     dispose() {

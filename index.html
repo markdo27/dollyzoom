@@ -31,23 +31,53 @@
           <button id="restart" type="button">Về nhịp 1</button>
         </div>
 
-        <fieldset>
+        <nav class="tabs" role="tablist" aria-label="Nhóm điều khiển">
+          <button type="button" role="tab" data-tab="scene">Cảnh</button>
+          <button type="button" role="tab" data-tab="music">Nhạc</button>
+          <button type="button" role="tab" data-tab="motion">Nhảy</button>
+          <button type="button" role="tab" data-tab="camera">Camera</button>
+          <button type="button" role="tab" data-tab="post">Hậu kỳ</button>
+          <button type="button" role="tab" data-tab="export">Xuất</button>
+        </nav>
+
+        <fieldset data-tab="scene">
           <legend>Cảnh</legend>
           <label class="field">Chọn cảnh
             <select id="scene"></select>
           </label>
+          <label class="field">Vũ công
+            <select id="dancer"></select>
+          </label>
           <label class="check"><input id="train" type="checkbox" /> <span id="moverLabel">Xe chạy qua</span></label>
         </fieldset>
 
-        <fieldset>
+        <fieldset data-tab="scene">
+          <legend>Biển hiệu thành phố</legend>
+          <p class="hint">Mỗi cảnh treo biển neon, bảng đèn, biển dọc và biển bóng đèn chạy. Gõ tên mới cho từng biển, có dấu tiếng Việt, tối đa 16 ký tự.</p>
+          <div id="signInputs" class="sign-inputs"></div>
+        </fieldset>
+
+        <fieldset data-tab="music">
           <legend>Nhạc nền</legend>
           <label class="field">Nguồn nhạc
             <select id="music">
               <option value="none">Tắt nhạc</option>
-              <option value="synth">Nhạc synthwave có sẵn (128 nhịp)</option>
+              <option value="synth">Nhạc có sẵn của app</option>
               <option value="file">Bài của bạn...</option>
             </select>
           </label>
+          <div id="trackWrap">
+            <label class="field">Bài
+              <select id="track"></select>
+            </label>
+            <label class="field">Phát
+              <select id="stems">
+                <option value="full">Cả bài (full track)</option>
+                <option value="beat">Chỉ beat (trống, bass trống)</option>
+              </select>
+            </label>
+            <p id="trackInfo" class="hint"></p>
+          </div>
           <p id="synthSection" class="hint"></p>
           <input id="musicFile" type="file" accept="audio/*" hidden />
           <div id="songWrap" class="song hidden">
@@ -66,7 +96,7 @@
           </label>
         </fieldset>
 
-        <fieldset>
+        <fieldset data-tab="motion">
           <legend>Kiểu chuyển động</legend>
           <div class="seg three" role="group" aria-label="Kiểu chuyển động">
             <button id="modeSwing" type="button" aria-pressed="true">Nhảy theo nhịp</button>
@@ -94,7 +124,7 @@
           <label class="check" id="stopMotionWrap"><input id="stopMotion" type="checkbox" /> Xe và người nhích kiểu stop-motion (12 hình/giây)</label>
         </fieldset>
 
-        <fieldset>
+        <fieldset data-tab="music">
           <legend>Nhịp</legend>
           <label class="field">BPM <output id="bpmOut"></output>
             <input id="bpm" type="range" min="30" max="240" step="1" />
@@ -108,7 +138,7 @@
           </label>
         </fieldset>
 
-        <fieldset>
+        <fieldset data-tab="camera">
           <legend>Camera</legend>
           <div class="seg" role="group" aria-label="Kéo trên hình để">
             <button id="modeMove" type="button" aria-pressed="true">Kéo: dời</button>
@@ -139,7 +169,7 @@
           <button id="camReset" type="button" class="wide">Đặt lại camera</button>
         </fieldset>
 
-        <fieldset>
+        <fieldset data-tab="camera">
           <legend>Ống kính</legend>
           <label class="field">Độ phẳng (góc hẹp) <output id="minFovOut"></output>
             <input id="minFov" type="range" min="0.5" max="20" step="0.1" />
@@ -153,7 +183,7 @@
           </label>
         </fieldset>
 
-        <fieldset>
+        <fieldset data-tab="post">
           <legend>Màu và khung</legend>
           <label class="field">Bảng màu
             <select id="palette"></select>
@@ -175,7 +205,12 @@
           </label>
         </fieldset>
 
-        <fieldset>
+        <fieldset data-tab="post">
+          <legend>Hậu kỳ</legend>
+          <div id="postPanel" class="post-panel"></div>
+        </fieldset>
+
+        <fieldset data-tab="export">
           <legend>Xuất video</legend>
           <label class="field">Độ dài
             <select id="recordBeats">
@@ -187,6 +222,18 @@
             </select>
           </label>
           <button id="record" type="button" class="wide">Ghi video từ nhịp 1</button>
+        </fieldset>
+
+        <fieldset data-tab="export">
+          <legend>Hiệu năng</legend>
+          <label class="field">Độ phân giải khi xem
+            <select id="quality">
+              <option value="auto">Tự động (hạ khi máy giật)</option>
+              <option value="high">Luôn nét nhất</option>
+              <option value="low">Nhẹ (máy yếu, điện thoại cũ)</option>
+            </select>
+          </label>
+          <p id="qualityInfo" class="hint"></p>
         </fieldset>
 
         <p id="status" class="status" role="status">Sẵn sàng</p>

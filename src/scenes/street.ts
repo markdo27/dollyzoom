@@ -2,7 +2,7 @@
 // street lamps strung with overhead wires, a crosswalk, and a bus that pulls up to the stop.
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
-import type { LightBeam, SceneDef } from './types';
+import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
 
@@ -244,10 +244,21 @@ const STREET_LIGHTS: readonly LightBeam[] = [
   { x: -(WALK - 1.2), y: 4.6, z: -34.27, width: 3.2, height: 4.5, tilt: -0.2, signal: true },
 ];
 
+const STREET_SIGNS: readonly SignSpot[] = [
+  { x: -(WALK - 0.75), y: 6.2, z: -17.5, w: 0.95, h: 3.4, face: 'front', style: 'blade', slot: 1 },
+  { x: WALK - 0.75, y: 6.6, z: -27.5, w: 0.95, h: 3.8, face: 'front', style: 'blade', slot: 0 },
+  { x: WALK, y: 6.0, z: -12.5, w: 3.6, h: 1.0, face: 'right', style: 'neon', slot: 2 },
+  { x: -WALK, y: 5.7, z: -44, w: 4.2, h: 1.15, face: 'left', style: 'neon', slot: 3, broken: true },
+  { x: WALK, y: 5.6, z: -52, w: 4.6, h: 1.3, face: 'right', style: 'board', slot: 1 },
+  { x: -(WALK - 0.75), y: 6.4, z: -64.5, w: 0.95, h: 3.6, face: 'front', style: 'blade', slot: 2 },
+  { x: 0, y: 9.4, z: -LEN, w: 10, h: 2.6, face: 'front', style: 'marquee', slot: 0 },
+];
+
 export const street: SceneDef = {
   id: 'street',
   name: 'Phố đêm',
   bounds: [-(WALK + DEEP), WALK + DEEP, -2, 24, -LEN - 8, 0],
+  signs: STREET_SIGNS,
   build: buildStreet,
   framings: {
     '16:9': { halfHeight: 5, centre: [0, 3.2, 0] },

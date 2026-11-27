@@ -67,9 +67,13 @@ function hit(phase: number): number {
   return c * c;
 }
 
-/** Sharper snap that locks hard on the beat for pop-lock/street styles. */
+/** Share of a beat a snap takes to reach full strength: fast enough to read as a hit, never a one-frame pop. */
+const SNAP_ATTACK = 0.07;
+
+/** Sharper snap that locks hard on the beat for pop-lock/street styles; continuous at the beat line. */
 function snap(phase: number): number {
-  return Math.exp(-7 * phase);
+  if (phase < SNAP_ATTACK) return smooth(phase / SNAP_ATTACK);
+  return Math.exp(-7.4 * (phase - SNAP_ATTACK));
 }
 
 const ARM_REST: ArmPose = { swing: 0.12, lift: 0.1, elbow: 0.25 };
@@ -313,8 +317,9 @@ function popLock(beat: number, phase: number): DancePose {
     twist: 0.26 * side,
     nod: 0.18 * p,
     stride: STEP * STREET_PACE[1],
-    left: { swing: side > 0 ? 1.25 : 0.25, lift: side > 0 ? 0.2 : 1.15, elbow: 1.55 },
-    right: { swing: side < 0 ? 1.25 : 0.25, lift: side < 0 ? 0.2 : 1.15, elbow: 1.55 },
+    // The arms swap through the glide instead of flipping in one frame when `side` crosses zero.
+    left: { swing: lerp(0.25, 1.25, smooth((1 + side) / 2)), lift: lerp(1.15, 0.2, smooth((1 + side) / 2)), elbow: 1.55 },
+    right: { swing: lerp(0.25, 1.25, smooth((1 - side) / 2)), lift: lerp(1.15, 0.2, smooth((1 - side) / 2)), elbow: 1.55 },
   };
 }
 
