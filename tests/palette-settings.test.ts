@@ -86,6 +86,12 @@ describe('settings', () => {
     expect(s.tiltShift).toEqual({ street: 1, corridor: 0, station: 0, rooftop: 0.5, alley: 0.25, cybercity: 0.8, market: 0 });
     expect(sanitize({ tiltShift: null }).tiltShift).toEqual(DEFAULT_SETTINGS.tiltShift);
   });
+  test('story partner dancer is on by default and only a boolean turns it off', () => {
+    expect(DEFAULT_SETTINGS.partner).toBe(true);
+    expect(sanitize({ partner: false }).partner).toBe(false);
+    expect(sanitize({ partner: 'off' }).partner).toBe(true);
+    expect(sanitize({}).partner).toBe(true);
+  });
   test('stop-motion, danceStyle, story motion and high angle sanitize cleanly', () => {
     expect(DEFAULT_SETTINGS.stopMotion).toBe(true);
     expect(DEFAULT_SETTINGS.danceStyle).toBe('cool');

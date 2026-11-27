@@ -35,6 +35,8 @@ export interface Settings {
   readonly tiltShift: Readonly<Record<SceneId, number>>;
   /** With the miniature on, the moving things step at a stop-motion frame rate. */
   readonly stopMotion: boolean;
+  /** Story mode: the shadow partner who follows and joins the duet. */
+  readonly partner: boolean;
   /** Raised camera per scene, for scenes that offer one. */
   readonly highAngle: Readonly<Record<SceneId, boolean>>;
   readonly bpm: number;
@@ -98,6 +100,7 @@ export const DEFAULT_SETTINGS: Settings = {
   punch: 0.12,
   tiltShift: sanitizeTiltShift(null),
   stopMotion: true,
+  partner: true,
   highAngle: sanitizeHighAngle(null),
   bpm: DEFAULTS.bpm,
   moveFraction: DEFAULTS.moveFraction,
@@ -146,6 +149,7 @@ export function sanitize(raw: unknown): Settings {
     punch: Math.round(num(r.punch, 0, MAX_PUNCH, d.punch) * 100) / 100,
     tiltShift: sanitizeTiltShift(r.tiltShift),
     stopMotion: typeof r.stopMotion === 'boolean' ? r.stopMotion : d.stopMotion,
+    partner: typeof r.partner === 'boolean' ? r.partner : d.partner,
     highAngle: sanitizeHighAngle(r.highAngle),
     // Two decimals: a detected song tempo like 123.47 must not drift by rounding.
     bpm: Math.round(num(r.bpm, MIN_BPM, MAX_BPM, d.bpm) * 100) / 100,

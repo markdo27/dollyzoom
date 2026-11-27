@@ -1,9 +1,9 @@
-// Beat-locked dance routines for the travelling figure: four distinct 32-beat styles (each four
-// 8-beat moves) ranging from understated Noir Groove and Lo-fi Walk to Hip-hop Pop-lock and the
-// original Upbeat Hop. Pure numbers only; src/performer.ts places the figure and its feet, and
+// Beat-locked dance routines for the travelling figure: five distinct 32-beat styles (each four
+// 8-beat moves) ranging from understated Noir Groove and Lo-fi Walk to Hip-hop Pop-lock, the
+// original Upbeat Hop and a 90s Berlin warehouse techno stomp. Pure numbers only; src/performer.ts places the figure and its feet, and
 // src/scenes/person.ts turns the result into joint rotations.
 
-export type DanceStyle = 'cool' | 'chill' | 'street' | 'upbeat';
+export type DanceStyle = 'cool' | 'chill' | 'street' | 'upbeat' | 'techno';
 
 export interface DanceStyleInfo {
   readonly id: DanceStyle;
@@ -15,6 +15,7 @@ export const DANCE_STYLES: readonly DanceStyleInfo[] = [
   { id: 'chill', name: 'Lắc lư nhẹ (Lo-fi Walk)' },
   { id: 'street', name: 'Hip-hop / Pop-lock' },
   { id: 'upbeat', name: 'Tưng bừng (Nhảy bật)' },
+  { id: 'techno', name: 'Techno Berlin (old school)' },
 ];
 
 export const DANCE_STYLE_IDS: readonly DanceStyle[] = DANCE_STYLES.map((s) => s.id);
@@ -357,6 +358,102 @@ function streetSpin(beat: number, phase: number): DancePose {
   };
 }
 
+// ---- 5. Techno / Berlin old school (90s warehouse: on the spot, knees locked to the kick) -----
+
+/** Barely travels: a warehouse dancer holds a spot on the floor. */
+const TECHNO_PACE = [0.3, 0.2, 0.15, 0.25] as const;
+/** Knee bend that never fully straightens: the body stays low the whole track. */
+const TECHNO_BASE_DROP = 0.04;
+
+/** Weight shift every beat, 0..1 for each side, continuous across the beat line. */
+const sides = (beat: number, phase: number): readonly [number, number] => {
+  const l = (1 + Math.cos(Math.PI * (beat + phase))) / 2;
+  return [l, 1 - l];
+};
+
+/** The stomp: knees sink hard on the kick, fists bent at the chest chopping down, head down. */
+function berlinStomp(beat: number, phase: number): DancePose {
+  const k = snap(phase);
+  const [l, r] = sides(beat, phase);
+  const s = l - r;
+  const fist = (w: number): ArmPose => ({ swing: 0.3, lift: 0.7 + 0.35 * k * w, elbow: 1.75 - 0.25 * k * w });
+  return {
+    drop: TECHNO_BASE_DROP + 0.11 * k,
+    sway: 0.035 * s,
+    hop: 0,
+    lean: -0.04 * s,
+    twist: 0.1 * s,
+    nod: 0.14 + 0.24 * k,
+    stride: STEP * TECHNO_PACE[0],
+    left: fist(l),
+    right: fist(r),
+  };
+}
+
+/** Alternating punches forward and down on each kick, elbows tight to the body. */
+function punchChop(beat: number, phase: number): DancePose {
+  const k = snap(phase);
+  const [l, r] = sides(beat, phase);
+  const s = l - r;
+  const punch = (w: number): ArmPose => ({
+    swing: 0.22,
+    lift: lerp(0.55, 1.25, w * (0.4 + 0.6 * k)),
+    elbow: lerp(1.95, 0.45, w * (0.4 + 0.6 * k)),
+  });
+  return {
+    drop: TECHNO_BASE_DROP + 0.1 * k,
+    sway: 0.03 * s,
+    hop: 0,
+    lean: -0.03 * s,
+    twist: 0.16 * s,
+    nod: 0.12 + 0.2 * k,
+    stride: STEP * TECHNO_PACE[1],
+    left: punch(l),
+    right: punch(r),
+  };
+}
+
+/** Facing the booth: one fist up pumping on every kick, the other at the chest; hands swap each bar. */
+function fistPump(beat: number, phase: number): DancePose {
+  const k = snap(phase);
+  const up = (1 + Math.cos((Math.PI * (beat + phase)) / 4)) / 2;
+  const arm = (w: number): ArmPose => ({
+    swing: lerp(0.3, 0.2, w),
+    lift: lerp(0.75, 2.55 + 0.35 * k, w),
+    elbow: lerp(1.8, 0.55 - 0.35 * k, w),
+  });
+  const s = 2 * up - 1;
+  return {
+    drop: TECHNO_BASE_DROP + 0.09 * k,
+    sway: 0.04 * s,
+    hop: 0,
+    lean: -0.06 * s,
+    twist: 0.06 * s,
+    nod: 0.1 + 0.2 * k,
+    stride: STEP * TECHNO_PACE[2],
+    left: arm(up),
+    right: arm(1 - up),
+  };
+}
+
+/** Double-time stomp on the kick and the off-beat hat, feet working fast, arms swinging low. */
+function doubleStomp(beat: number, phase: number): DancePose {
+  const half = (2 * phase) % 1;
+  const k = snap(half);
+  const s = Math.cos(2 * Math.PI * (beat + phase));
+  return {
+    drop: TECHNO_BASE_DROP + 0.12 * k,
+    sway: 0.03 * s,
+    hop: 0.03 * Math.sin(Math.PI * half) ** 2,
+    lean: -0.05 * s,
+    twist: 0.14 * s,
+    nod: 0.12 + 0.22 * k,
+    stride: STEP * TECHNO_PACE[3],
+    left: { swing: 0.35, lift: 0.6 + 0.35 * s, elbow: 1.5 },
+    right: { swing: 0.35, lift: 0.6 - 0.35 * s, elbow: 1.5 },
+  };
+}
+
 const STYLES: Readonly<Record<DanceStyle, StyleSpec>> = {
   cool: {
     moves: [noirStrut, hatPoise, noirGlide, noirTurn],
@@ -384,6 +481,13 @@ const STYLES: Readonly<Record<DanceStyle, StyleSpec>> = {
     pace: UPBEAT_PACE,
     pulse: [0.5, 0.5, 0.5, 1],
     spinQuarters: 4,
+    faceAudience: true,
+  },
+  techno: {
+    moves: [berlinStomp, punchChop, fistPump, doubleStomp],
+    pace: TECHNO_PACE,
+    pulse: [0.7, 0.7, 0.5, 0.8],
+    spinQuarters: 0,
     faceAudience: true,
   },
 };

@@ -389,7 +389,7 @@ function renderAt(b: number): void {
   // Lead dancer travels the route in every mode; in Story mode a shadow partner hunts and joins a duet.
   const style = settings.danceStyle;
   const leadP = performerAt(setBeats, def.route, 0, style);
-  const followerP = story ? performerAt(Math.max(0, setBeats - story.lag), def.route, def.followerLane, style) : null;
+  const followerP = story && settings.partner ? performerAt(Math.max(0, setBeats - story.lag), def.route, def.followerLane, style) : null;
 
   const wideF = adjustFraming(swView.framing, adj);
   const track = trackedSubject(def, b, style);
@@ -410,8 +410,10 @@ function renderAt(b: number): void {
   } else if (story) {
     // Story never cuts on the beat: one slow lens curve, the frame locked on the dancer (the
     // pair in the duet), and a fixed shot angle that only straightens as the camera moves in.
-    const focus = storyFocus(track, followerP, story.duet);
-    const closeF = vertigoFraming(focus, aspect, adj, 1 + 0.34 * story.duet);
+    // Alone, the duet keeps its lean but the frame stays tight on the one dancer.
+    const pair = followerP ? story.duet : 0;
+    const focus = storyFocus(track, followerP, pair);
+    const closeF = vertigoFraming(focus, aspect, adj, 1 + 0.34 * pair);
     const wideOnSubject = {
       halfHeight: wideF.halfHeight * STORY_WIDE_FRAME,
       centre: [focus[0], lerp(closeF.centre[1], wideF.centre[1], STORY_WIDE_LIFT), focus[2]] as const,
@@ -653,6 +655,8 @@ function syncControls(): void {
   $('modeSwing').setAttribute('aria-pressed', String(isSwing));
   $('modeVertigo').setAttribute('aria-pressed', String(isVertigo));
   $('modeStory').setAttribute('aria-pressed', String(isStory));
+  $<HTMLInputElement>('partner').checked = s.partner;
+  $('partnerWrap').classList.toggle('hidden', !isStory);
   $('vertigoWrap').classList.toggle('hidden', isSwing);
   $('modeHint').textContent = isStory
     ? 'Vòng truyện 64 nhịp (4 hồi): từ toàn cảnh tiến sát vào vũ công đang di chuyển, cái bóng đuổi kịp nhảy đôi kèm xoay zolly, rồi tan vào đêm.'
@@ -812,6 +816,9 @@ function bind(): void {
   $('modeStory').addEventListener('click', () => setMotion('story'));
   $<HTMLInputElement>('shots').addEventListener('change', (e) => update({ shots: (e.target as HTMLInputElement).checked }));
   $<HTMLInputElement>('train').addEventListener('change', (e) => update({ train: (e.target as HTMLInputElement).checked }));
+  $<HTMLInputElement>('partner').addEventListener('change', (e) =>
+    update({ partner: (e.target as HTMLInputElement).checked }),
+  );
   $<HTMLInputElement>('stopMotion').addEventListener('change', (e) =>
     update({ stopMotion: (e.target as HTMLInputElement).checked }),
   );

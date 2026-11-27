@@ -154,3 +154,39 @@ describe('dance styles (cool, chill, street, upbeat)', () => {
     expect(routineTravel('chill')).toBeLessThan(routineTravel('upbeat'));
   });
 });
+
+describe('Berlin techno style', () => {
+  const at = (move: number, beat: number, phase: number): DancePose =>
+    danceAt(move * MOVE_BEATS + beat + phase, 'techno');
+
+  test('is offered as a style', () => {
+    expect(DANCE_STYLE_IDS).toContain('techno');
+  });
+
+  test('dances on the spot: least ground of any style', () => {
+    for (const other of DANCE_STYLE_IDS.filter((s) => s !== 'techno')) {
+      expect(routineTravel('techno')).toBeLessThan(routineTravel(other));
+    }
+  });
+
+  test('knees sink hardest just after the kick, not between kicks', () => {
+    for (const move of [0, 1]) {
+      expect(at(move, 2, 0.1).drop).toBeGreaterThan(at(move, 2, 0.5).drop + 0.04);
+    }
+  });
+
+  test('the stomp move hits twice per beat (on the kick and the off-beat)', () => {
+    const onKick = at(3, 2, 0.1).drop;
+    const offBeat = at(3, 2, 0.6).drop;
+    const between = at(3, 2, 0.3).drop;
+    expect(Math.abs(onKick - offBeat)).toBeLessThan(0.01);
+    expect(onKick).toBeGreaterThan(between + 0.03);
+  });
+
+  test('stays grounded and never spins', () => {
+    for (let b = 0; b < ROUTINE_BEATS; b += 0.05) {
+      expect(danceAt(b, 'techno').hop).toBeLessThanOrEqual(0.05);
+      expect(turnAt(b, 'techno')).toBe(0);
+    }
+  });
+});
