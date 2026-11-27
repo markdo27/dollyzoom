@@ -398,3 +398,37 @@ export function masterLayers(raw: RawLayers, drive: number, sampleRate: number):
   }
   return { beat: { left: dl, right: dr }, rest: { left: ml, right: mr } };
 }
+
+/**
+ * The per-sample gain the master applies to the full mix (makeup times limiter), without the glue
+ * saturation. Multiplying any raw part by it puts that part at its level in the mastered song, so
+ * exported stems line up with the full mix. `raw` is not modified.
+ */
+export function masterGainCurve(raw: RawLayers, drive: number, sampleRate: number): Float32Array {
+  const copy = (a: Float32Array): Float32Array<ArrayBuffer> => Float32Array.from(a);
+  const work: RawLayers = {
+    drums: { l: copy(raw.drums.l), r: copy(raw.drums.r) },
+    music: { l: copy(raw.music.l), r: copy(raw.music.r) },
+  };
+  const sr = sampleRate;
+  const n = work.drums.l.length;
+  const block = Math.max(4, Math.round(LIMITER_BLOCK_SECONDS * sr));
+  const blocks = Math.max(1, Math.ceil(n / block));
+  const shape: LimiterShape = {
+    attack: Math.max(1, Math.round((LIMITER_ATTACK_SECONDS * sr) / block)),
+    release: Math.exp(-block / (LIMITER_RELEASE_SECONDS * sr)),
+  };
+  const subBlocks = Math.max(1, Math.round((SUB_BLOCK_SECONDS * sr) / block));
+  const glued = glueAndMeter(work, drive, sr, block, blocks);
+  const peaks = blockTruePeaks(work.music.l, work.music.r, block, blocks);
+  const { makeup, gains } = solveMakeup(glued, peaks, shape, subBlocks);
+  const out = new Float32Array(n);
+  for (let k = 0; k < blocks; k++) {
+    const s0 = k * block;
+    const s1 = Math.min(n, s0 + block);
+    const g0 = edgeGain(gains, k) * makeup;
+    const g1 = edgeGain(gains, (k + 1) % blocks) * makeup;
+    for (let i = s0; i < s1; i++) out[i] = g0 + ((g1 - g0) * (i - s0)) / (s1 - s0);
+  }
+  return out;
+}

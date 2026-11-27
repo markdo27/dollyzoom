@@ -35,6 +35,32 @@ const EBM: readonly number[] = [51, 54, 58]; // Eb Gb Bb
 const DRONE: readonly number[] = [41, 48, 53, 56];
 const BASS_ROOT = 29; // F1
 
+/** One instrument of the song, for stem export (each keeps its own delay and reverb sends). */
+export type TechnoPart =
+  | 'kick' | 'hats' | 'clap' | 'metal' | 'fill' | 'crash'
+  | 'rumble' | 'bass' | 'stab' | 'lead' | 'pad' | 'riser';
+
+/** A played note on the song grid (beats from the start), reported for MIDI export. */
+export interface TechnoNote {
+  readonly part: 'bass' | 'stab' | 'lead' | 'pad';
+  readonly beat: number;
+  readonly pitch: number;
+  readonly beats: number;
+  readonly velocity: number;
+}
+
+export interface TechnoRenderOptions {
+  /** Only parts this returns true for are rendered (default: all). */
+  readonly keep?: (part: TechnoPart) => boolean;
+  /** Called for every pitched note, in render order. */
+  readonly onNote?: (note: TechnoNote) => void;
+}
+
+interface Parts {
+  readonly keep: (part: TechnoPart) => boolean;
+  readonly note: (note: TechnoNote) => void;
+}
+
 const inBreak = (bar: number): boolean => bar >= 20 && bar < 24;
 const inPeak = (bar: number): boolean => (bar >= 12 && bar < 20) || (bar >= 24 && bar < 30);
 const kickOn = (bar: number): boolean => !inBreak(bar);
@@ -96,10 +122,11 @@ interface DrumCtx {
   readonly verb: Samples;
   readonly kit: Kit;
   readonly at: (b: number) => number;
+  readonly keep: (part: TechnoPart) => boolean;
 }
 
 function drumBar(c: DrumCtx, bar: number): void {
-  const { out, kit, at } = c;
+  const { out, kit, at, keep } = c;
   const b0 = bar * 4;
   const pos = (st: number): number => at(b0 + st / 4);
   const peak = inPeak(bar);
@@ -108,37 +135,37 @@ function drumBar(c: DrumCtx, bar: number): void {
   if (kickOn(bar)) {
     for (let beat = 0; beat < 4; beat++) {
       if ((bar === 19 || bar === 29) && beat === 3) continue;
-      stamp(out, kit.kick, at(b0 + beat), 1);
-      if (bar >= 4 && !outro) stampMono(c.rumble, kit.kick, at(b0 + beat), 1);
+      if (keep('kick')) stamp(out, kit.kick, at(b0 + beat), 1);
+      if (bar >= 4 && !outro && keep('rumble')) stampMono(c.rumble, kit.kick, at(b0 + beat), 1);
     }
   }
   // Offbeat open hats always; 16th closed hats in the peaks.
-  if (bar >= 2 || inBreak(bar)) {
+  if (keep('hats') && (bar >= 2 || inBreak(bar))) {
     for (const st of [2, 6, 10, 14]) stamp(out, kit.ohh, pos(st), inBreak(bar) ? 0.12 : 0.17, 0.15);
   }
-  if (peak || (bar >= 8 && bar < 12)) {
+  if (keep('hats') && (peak || (bar >= 8 && bar < 12))) {
     for (let st = 0; st < 16; st++) {
       const g = CHH_LEVELS[st % 4];
       if (g > 0) stamp(out, kit.chh[st % 2], pos(st), g, -0.25);
     }
   }
-  if (peak || (bar >= 8 && bar < 12)) {
+  if (keep('clap') && (peak || (bar >= 8 && bar < 12))) {
     stamp(out, kit.clap, pos(4), 0.42, 0.05);
     stamp(out, kit.clap, pos(12), 0.42, 0.05);
     stampMono(c.verb, kit.clap, pos(4), 0.3);
     stampMono(c.verb, kit.clap, pos(12), 0.3);
   }
   // 3-3-2 metal clank from the build on, pitch rotating every 4 bars.
-  if (bar >= 4 && !inBreak(bar) && !outro) {
+  if (keep('metal') && bar >= 4 && !inBreak(bar) && !outro) {
     METAL_332.forEach((st, k) => {
       const s = kit.metal[(k + (bar >> 2)) % 3];
       stamp(out, s, pos(st), k === 0 ? 0.16 : 0.11, k % 2 === 0 ? 0.4 : -0.4);
       stampMono(c.verb, s, pos(st), 0.08);
     });
   }
-  if (bar >= 24 && bar < 30) for (let st = 0; st < 16; st += 4) stamp(out, kit.ride, pos(st + 2), 0.08, 0.35);
-  if (bar === 12 || bar === 24 || bar === 4) stamp(out, kit.crash, at(b0), 0.22, -0.1);
-  drumFill(c, bar, pos);
+  if (keep('hats') && bar >= 24 && bar < 30) for (let st = 0; st < 16; st += 4) stamp(out, kit.ride, pos(st + 2), 0.08, 0.35);
+  if (keep('crash') && (bar === 12 || bar === 24 || bar === 4)) stamp(out, kit.crash, at(b0), 0.22, -0.1);
+  if (keep('fill')) drumFill(c, bar, pos);
 }
 
 /** Fills before each section change: kick drop, snare rolls and a long one into Peak II. */
@@ -192,19 +219,21 @@ function leadShape(bar: number): { gain: number; bright: number } {
   return { gain: 0, bright: 0 };
 }
 
-function stabBar(out: NoteOut, bar: number, sr: number, beatSec: number, at: (b: number) => number): void {
+function stabBar(out: NoteOut, bar: number, sr: number, beatSec: number, at: (b: number) => number, note: Parts['note']): void {
   const brk = inBreak(bar);
   const { notes } = stabChordAt(bar);
   const steps = brk ? STAB_BREAK : bar % 4 === 3 && bar >= 12 ? STAB_B : STAB_A;
   const level = bar < 2 ? 0.34 : bar < 4 ? 0.55 : 0.82;
   for (const st of steps) {
     const b = bar * 4 + st / 4;
-    stabChord(out, at(b), sr, notes, beatSec * (brk ? 0.6 : 0.5), level, stabCutoff(b), st % 8 < 4 ? -0.12 : 0.12);
+    const len = brk ? 0.6 : 0.5;
+    stabChord(out, at(b), sr, notes, beatSec * len, level, stabCutoff(b), st % 8 < 4 ? -0.12 : 0.12);
+    for (const pitch of notes) note({ part: 'stab', beat: b, pitch, beats: len, velocity: level });
   }
 }
 
 /** Rolling 16th bass around the kick, offbeats only at first, brightening into the peaks. */
-function bassBar(music: Bus, bar: number, sr: number, beatSec: number, at: (b: number) => number): void {
+function bassBar(music: Bus, bar: number, sr: number, beatSec: number, at: (b: number) => number, note: Parts['note']): void {
   if (bar < 4 || bar >= 30 || (inBreak(bar) && bar !== 23)) return;
   const { shift } = stabChordAt(bar);
   const build = bar < 12;
@@ -213,11 +242,13 @@ function bassBar(music: Bus, bar: number, sr: number, beatSec: number, at: (b: n
   for (const [st, accent] of BASS_STEPS) {
     if (bar === 23 && st < 8) continue;
     if (bar < 8 && accent < 1) continue;
-    synthBass(music, at(bar * 4 + st / 4), sr, BASS_ROOT + 12 + shift, beatSec * 0.22, level * accent, bright);
+    const b = bar * 4 + st / 4;
+    synthBass(music, at(b), sr, BASS_ROOT + 12 + shift, beatSec * 0.22, level * accent, bright);
+    note({ part: 'bass', beat: b, pitch: BASS_ROOT + 12 + shift, beats: 0.22, velocity: level * accent });
   }
 }
 
-function leadBar(lead: Bus, bar: number, sr: number, beatSec: number, at: (b: number) => number): void {
+function leadBar(lead: Bus, bar: number, sr: number, beatSec: number, at: (b: number) => number, note: Parts['note']): void {
   const { gain, bright } = leadShape(bar);
   if (gain === 0) return;
   const { shift } = stabChordAt(bar);
@@ -226,27 +257,34 @@ function leadBar(lead: Bus, bar: number, sr: number, beatSec: number, at: (b: nu
     const step = bar * 16 + st;
     if (step % LEAD_EVERY !== 0) continue;
     const k = step / LEAD_EVERY;
-    arpPluck(lead, at(bar * 4 + st / 4), sr, LEAD_CELL[k % LEAD_CELL.length] + turn, beatSec * 0.4, gain, bright, k % 2 === 0 ? -0.32 : 0.32);
+    const pitch = LEAD_CELL[k % LEAD_CELL.length] + turn;
+    arpPluck(lead, at(bar * 4 + st / 4), sr, pitch, beatSec * 0.4, gain, bright, k % 2 === 0 ? -0.32 : 0.32);
+    note({ part: 'lead', beat: bar * 4 + st / 4, pitch, beats: 0.4, velocity: gain / 0.15 });
   }
 }
 
-function padBar(music: Bus, bar: number, sr: number, beatSec: number, at: (b: number) => number): void {
+function padBar(music: Bus, bar: number, sr: number, beatSec: number, at: (b: number) => number, note: Parts['note']): void {
+  const chord = (notes: readonly number[], gain: number, cutoff: number): void => {
+    padChord(music, at(bar * 4), sr, notes, beatSec * 4.2, gain, cutoff);
+    for (const pitch of notes) note({ part: 'pad', beat: bar * 4, pitch, beats: 4, velocity: gain / 0.34 });
+  };
   if (inBreak(bar)) {
-    padChord(music, at(bar * 4), sr, DRONE, beatSec * 4.2, 0.34, 600 + 260 * (bar - 20));
-    padChord(music, at(bar * 4), sr, DRONE.map((n) => n + 12), beatSec * 4.2, 0.12, 900 + 300 * (bar - 20));
+    chord(DRONE, 0.34, 600 + 260 * (bar - 20));
+    chord(DRONE.map((n) => n + 12), 0.12, 900 + 300 * (bar - 20));
   } else if (bar >= 24 && bar < 30) {
-    padChord(music, at(bar * 4), sr, stabChordAt(bar).notes, beatSec * 4.2, 0.14, 850);
+    chord(stabChordAt(bar).notes, 0.14, 850);
   }
 }
 
-function musicBars(music: Bus, echo: Samples, sr: number, beatSec: number, at: (b: number) => number): void {
+function musicBars(music: Bus, echo: Samples, sr: number, beatSec: number, at: (b: number) => number, parts: Parts): void {
   const out: NoteOut = { bus: music, send: echo, sendAmt: 0.6 };
   const lead = createBus(music.l.length);
+  const { keep, note } = parts;
   for (let bar = 0; bar < BARS; bar++) {
-    stabBar(out, bar, sr, beatSec, at);
-    bassBar(music, bar, sr, beatSec, at);
-    leadBar(lead, bar, sr, beatSec, at);
-    padBar(music, bar, sr, beatSec, at);
+    if (keep('stab')) stabBar(out, bar, sr, beatSec, at, note);
+    if (keep('bass')) bassBar(music, bar, sr, beatSec, at, note);
+    if (keep('lead')) leadBar(lead, bar, sr, beatSec, at, note);
+    if (keep('pad')) padBar(music, bar, sr, beatSec, at, note);
   }
   for (let i = 0; i < lead.l.length; i++) {
     music.l[i] += lead.l[i];
@@ -262,25 +300,30 @@ function risers(music: Bus, sr: number, beatSec: number, at: (b: number) => numb
   stamp(music, sweepShot(sr, 101, beatSec * 4, false), at(48), 0.3);
 }
 
-function renderTechno(bpm: number, sr: number): RawLayers {
+const keepAll = (): boolean => true;
+const noNote = (): void => undefined;
+
+/** Renders the song, optionally only some parts (each with its own sends) and reporting notes. */
+export function renderTechnoParts(bpm: number, sr: number, options: TechnoRenderOptions = {}): RawLayers {
+  const parts: Parts = { keep: options.keep ?? keepAll, note: options.onNote ?? noNote };
   const { total, beatSec, at } = beatClock(bpm, sr, BEATS);
   const drums = createBus(total);
   const music = createBus(total);
   const echo = new Float32Array(total);
   const verb = new Float32Array(total);
 
-  musicBars(music, echo, sr, beatSec, at);
+  musicBars(music, echo, sr, beatSec, at, parts);
   for (let i = 0; i < total; i++) verb[i] = echo[i] * 0.4;
   delayInto(echo, music, sr, { seconds: beatSec * 0.75, feedback: 0.55, wet: 0.5, tone: 1500, pingPong: true });
   reverbInto(verb, music, sr, { size: 0.8, damp: 0.6, wet: 0.5, tail: 2 });
   verb.fill(0);
   duckBus(music, sr, beatSec, 0.45, Math.min(0.22, beatSec * 0.5), (b) => kickOn(Math.floor(b / 4)));
-  risers(music, sr, beatSec, at);
+  if (parts.keep('riser')) risers(music, sr, beatSec, at);
   scaleBus(music, MUSIC_LEVEL);
 
   const kit = makeKit(sr);
   const rumble = new Float32Array(total);
-  const ctx: DrumCtx = { out: drums, rumble, verb, kit, at };
+  const ctx: DrumCtx = { out: drums, rumble, verb, kit, at, keep: parts.keep };
   for (let bar = 0; bar < BARS; bar++) drumBar(ctx, bar);
   reverbInto(verb, drums, sr, { size: 0.6, damp: 0.55, wet: 0.5, tail: 1.2 });
   scaleBus(drums, DRUM_LEVEL);
@@ -289,5 +332,7 @@ function renderTechno(bpm: number, sr: number): RawLayers {
   rumbleInto(music, rumble, sr, beatSec);
   return { drums, music };
 }
+
+const renderTechno = (bpm: number, sr: number): RawLayers => renderTechnoParts(bpm, sr);
 
 export const TECHNO: TrackModule = { beats: BEATS, sections: TECHNO_SECTIONS, drive: 0.95, render: renderTechno };
