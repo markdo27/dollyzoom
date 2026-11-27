@@ -1,11 +1,13 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0a0b0d" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%236d68ff%22/%3E%3Crect x=%225%22 y=%224%22 width=%226%22 height=%228%22 fill=%22%23f0d343%22/%3E%3C/svg%3E" />
-    <title>Dolly Swing - phẳng và phối cảnh theo nhịp</title>
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 fill=%22%23000%22/%3E%3Crect x=%222%22 y=%222%22 width=%2212%22 height=%2212%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%222%22/%3E%3Crect x=%225.5%22 y=%225.5%22 width=%225%22 height=%225%22 fill=%22%23fff%22/%3E%3C/svg%3E" />
+    <link rel="preload" href="/fonts/GoogleSans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/FATFK-ExtendedBlack.woff2" as="font" type="font/woff2" crossorigin />
+    <title>Dolly Swing - flat to deep, on the beat</title>
   </head>
   <body>
     <main class="app">
@@ -14,12 +16,12 @@
           <div class="brand">
             <span class="brand-mark" aria-hidden="true"></span>
             <h1>Dolly Swing</h1>
-            <span class="brand-sub">Phẳng và phối cảnh theo nhịp nhạc</span>
+            <span class="brand-sub">Flat to deep, on the beat</span>
           </div>
-          <p class="keys" aria-label="Phím tắt">
-            <span><kbd>Space</kbd> chạy, dừng</span>
-            <span><kbd>T</kbd> gõ nhịp</span>
-            <span>Kéo hình để dời camera</span>
+          <p class="keys" aria-label="Shortcuts">
+            <span><kbd>Space</kbd> play, pause</span>
+            <span><kbd>T</kbd> tap tempo</span>
+            <span>Drag the picture to move the camera</span>
           </p>
         </header>
 
@@ -34,210 +36,210 @@
           </div>
         </div>
 
-        <div class="transport" role="group" aria-label="Phát">
+        <div class="transport" role="group" aria-label="Playback">
           <div class="t-group">
-            <button id="play" class="icon-btn play" type="button" data-state="playing" aria-label="Dừng" title="Chạy, dừng (Space)">
+            <button id="play" class="icon-btn play" type="button" data-state="playing" aria-label="Pause" title="Play, pause (Space)">
               <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
               <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>
             </button>
-            <button id="restart" class="icon-btn" type="button" aria-label="Về nhịp 1" title="Về nhịp 1">
+            <button id="restart" class="icon-btn" type="button" aria-label="Back to beat 1" title="Back to beat 1">
               <svg class="stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" /><path d="M3 3v5h5" /></svg>
             </button>
           </div>
           <div class="t-group t-tempo">
             <span class="t-bpm"><strong id="bpmBadge">120</strong> BPM</span>
-            <button id="tap" type="button" class="chip" title="Gõ đều theo nhạc để đặt nhịp (phím T)">Gõ nhịp</button>
+            <button id="tap" type="button" class="chip" title="Tap in time with the music to set the tempo (T)">Tap</button>
           </div>
-          <p id="status" class="status" role="status">Sẵn sàng</p>
+          <p id="status" class="status" role="status">Ready</p>
         </div>
       </section>
 
-      <aside class="panel" aria-label="Điều khiển">
-        <nav class="tabs" role="tablist" aria-label="Nhóm điều khiển" aria-orientation="vertical">
-          <button type="button" role="tab" data-tab="scene" data-desc="Nơi quay, ai nhảy và chữ trên biển hiệu.">
+      <aside class="panel" aria-label="Controls">
+        <nav class="tabs" role="tablist" aria-label="Control groups" aria-orientation="vertical">
+          <button type="button" role="tab" data-tab="scene" data-desc="Where it is shot, who dances, and what the signs say.">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18" /><path d="M5 21V8l7-5 7 5v13" /><path d="M9 21v-6h6v6" /></svg>
-            <span>Cảnh</span>
+            <span>Scene</span>
           </button>
-          <button type="button" role="tab" data-tab="motion" data-title="Chuyển động" data-desc="Camera nhảy theo nhịp ra sao: kiểu, độ gắt, cú giật.">
+          <button type="button" role="tab" data-tab="motion" data-desc="How the camera moves on the beat: pattern, snap and punch.">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>
-            <span>Nhịp</span>
+            <span>Motion</span>
           </button>
-          <button type="button" role="tab" data-tab="camera" data-desc="Đạo diễn tự động, góc máy, ống kính và vị trí.">
+          <button type="button" role="tab" data-tab="camera" data-desc="Auto director, camera angle, lens and position.">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2" /><path d="m22 8-6 4 6 4V8z" /></svg>
             <span>Camera</span>
           </button>
-          <button type="button" role="tab" data-tab="music" data-desc="Bài nhạc, nhịp độ và độ khớp giữa hình với tiếng.">
+          <button type="button" role="tab" data-tab="music" data-desc="Track, tempo and how picture lines up with sound.">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
-            <span>Nhạc</span>
+            <span>Music</span>
           </button>
-          <button type="button" role="tab" data-tab="post" data-desc="Bảng màu, hiệu ứng tí hon và chất phim.">
+          <button type="button" role="tab" data-tab="post" data-title="Look" data-desc="Palette, miniature effect, texture and film grade.">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
-            <span>Hậu kỳ</span>
+            <span>Look</span>
           </button>
-          <button type="button" role="tab" data-tab="export" data-desc="Khung hình, ghi video và độ nét khi xem.">
+          <button type="button" role="tab" data-tab="export" data-desc="Frame, video recording and preview quality.">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></svg>
-            <span>Xuất</span>
+            <span>Export</span>
           </button>
           <span class="tabs-gap" aria-hidden="true"></span>
-          <button type="button" role="tab" data-tab="play" class="tab-play" data-desc="Gõ đúng phách để qua màn, mỗi màn mở khoá màn sau.">
+          <button type="button" role="tab" data-tab="play" class="tab-play" data-desc="Hit the beat to clear a level. Each level unlocks the next.">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4" /><path d="M6 12h4M8 10v4" /><path d="M15 13h.01M18 11h.01" /></svg>
-            <span>Chơi</span>
+            <span>Play</span>
           </button>
         </nav>
 
         <div class="insp">
           <header class="insp-head">
-            <h2 id="inspTitle">Cảnh</h2>
+            <h2 id="inspTitle">Scene</h2>
             <p id="inspDesc"></p>
           </header>
 
           <div class="insp-body">
-            <!-- Cảnh -->
+            <!-- Scene -->
             <fieldset data-tab="scene">
-              <legend>Bối cảnh</legend>
-              <label class="field">Nơi quay
+              <legend>Location</legend>
+              <label class="field">Set
                 <select id="scene"></select>
               </label>
-              <label class="check"><input id="train" type="checkbox" role="switch" /> <span id="moverLabel">Xe chạy qua</span></label>
+              <label class="check"><input id="train" type="checkbox" role="switch" /> <span id="moverLabel">Passing traffic</span></label>
             </fieldset>
 
             <fieldset data-tab="scene">
-              <legend>Vũ công</legend>
-              <label class="field">Nhân vật
+              <legend>Dancer</legend>
+              <label class="field">Character
                 <select id="dancer"></select>
               </label>
-              <label class="field">Kiểu nhảy
+              <label class="field">Dance style
                 <select id="danceStyle"></select>
               </label>
             </fieldset>
 
             <fieldset data-tab="scene">
-              <legend>Biển hiệu</legend>
-              <p class="hint">Neon, bảng đèn, biển dọc và biển bóng đèn của cảnh này. Có dấu, tối đa 16 ký tự.</p>
+              <legend>Signs</legend>
+              <p class="hint">Neon, light boxes, blade signs and bulb signs in this scene. Up to 16 characters, Vietnamese accents welcome.</p>
               <div id="signInputs" class="sign-inputs"></div>
             </fieldset>
 
-            <!-- Chuyển động -->
+            <!-- Motion -->
             <fieldset data-tab="motion">
-              <legend>Kiểu chuyển động</legend>
-              <div class="seg three" role="group" aria-label="Kiểu chuyển động">
-                <button id="modeSwing" type="button" aria-pressed="true">Theo nhịp</button>
+              <legend>Pattern</legend>
+              <div class="seg three" role="group" aria-label="Motion pattern">
+                <button id="modeSwing" type="button" aria-pressed="true">On beat</button>
                 <button id="modeVertigo" type="button" aria-pressed="false">Vertigo</button>
-                <button id="modeStory" type="button" aria-pressed="false">Câu chuyện</button>
+                <button id="modeStory" type="button" aria-pressed="false">Story</button>
               </div>
               <p id="modeHint" class="hint"></p>
-              <label class="check" id="partnerWrap"><input id="partner" type="checkbox" role="switch" /> Thêm người nhảy cùng</label>
+              <label class="check" id="partnerWrap"><input id="partner" type="checkbox" role="switch" /> Add a dance partner</label>
               <div id="vertigoWrap" class="stack">
-                <label class="field">Một vòng vertigo <output id="vertigoBeatsOut"></output>
+                <label class="field">One vertigo cycle <output id="vertigoBeatsOut"></output>
                   <input id="vertigoBeats" type="range" min="4" max="32" step="2" />
                 </label>
-                <label class="field">Xoay zolly <output id="rollDegOut"></output>
+                <label class="field">Zolly roll <output id="rollDegOut"></output>
                   <input id="rollDeg" type="range" min="0" max="90" step="1" />
                 </label>
               </div>
             </fieldset>
 
             <fieldset data-tab="motion">
-              <legend>Cảm giác nhịp</legend>
-              <label class="field">Thời gian chuyển trong một nhịp <output id="moveOut"></output>
+              <legend>Feel</legend>
+              <label class="field">Move time per beat <output id="moveOut"></output>
                 <input id="move" type="range" min="0.2" max="1" step="0.05" />
               </label>
-              <label class="field">Độ gắt <output id="easeOut"></output>
+              <label class="field">Snap <output id="easeOut"></output>
                 <input id="ease" type="range" min="1" max="8" step="0.5" />
               </label>
-              <label class="field">Giật tiêu cự đúng phách <output id="punchOut"></output>
+              <label class="field">Zoom punch on the beat <output id="punchOut"></output>
                 <input id="punch" type="range" min="0" max="0.4" step="0.01" />
               </label>
             </fieldset>
 
             <!-- Camera -->
             <fieldset data-tab="camera">
-              <legend>Đạo diễn tự động</legend>
-              <label class="field">Đổi góc theo nhạc
+              <legend>Auto director</legend>
+              <label class="field">Change angles with the music
                 <select id="director">
-                  <option value="off">Tắt, tôi tự chỉnh</option>
-                  <option value="soft">Nhẹ tay</option>
-                  <option value="bold">Mạnh tay</option>
+                  <option value="off">Off, I drive</option>
+                  <option value="soft">Subtle</option>
+                  <option value="bold">Bold</option>
                 </select>
               </label>
               <p id="directorInfo" class="hint"></p>
             </fieldset>
 
             <fieldset data-tab="camera">
-              <legend>Góc máy</legend>
-              <div class="seg" role="group" aria-label="Góc máy" id="angleWrap">
-                <button id="angleEye" type="button" aria-pressed="true">Ngang mắt</button>
-                <button id="angleHigh" type="button" aria-pressed="false">Từ trên cao</button>
+              <legend>Angle</legend>
+              <div class="seg" role="group" aria-label="Camera angle" id="angleWrap">
+                <button id="angleEye" type="button" aria-pressed="true">Eye level</button>
+                <button id="angleHigh" type="button" aria-pressed="false">High angle</button>
               </div>
               <div class="field-row">
-                <span class="field-label">Kéo trên hình để</span>
-                <div class="seg compact" role="group" aria-label="Kéo trên hình để">
-                  <button id="modeMove" type="button" aria-pressed="true">Dời</button>
-                  <button id="modeTurn" type="button" aria-pressed="false">Nghiêng</button>
+                <span class="field-label">Dragging the picture</span>
+                <div class="seg compact" role="group" aria-label="Dragging the picture">
+                  <button id="modeMove" type="button" aria-pressed="true">Moves</button>
+                  <button id="modeTurn" type="button" aria-pressed="false">Tilts</button>
                 </div>
               </div>
             </fieldset>
 
             <fieldset data-tab="camera">
-              <legend>Ống kính</legend>
-              <label class="field">Góc hẹp, ảnh phẳng <output id="minFovOut"></output>
+              <legend>Lens</legend>
+              <label class="field">Narrow, flat <output id="minFovOut"></output>
                 <input id="minFov" type="range" min="0.5" max="20" step="0.1" />
               </label>
-              <label class="field">Góc rộng, phối cảnh <output id="maxFovOut"></output>
+              <label class="field">Wide, deep <output id="maxFovOut"></output>
                 <input id="maxFov" type="range" min="30" max="115" step="1" />
               </label>
-              <label class="check"><input id="shots" type="checkbox" role="switch" /> Đổi điểm tụ mỗi lần ra rộng</label>
-              <label class="field" id="manualWrap">Trộn tay khi dừng <output id="manualOut"></output>
+              <label class="check"><input id="shots" type="checkbox" role="switch" /> New vanishing point on every wide</label>
+              <label class="field" id="manualWrap">Manual blend when paused <output id="manualOut"></output>
                 <input id="manual" type="range" min="0" max="1" step="0.01" />
               </label>
             </fieldset>
 
             <fieldset data-tab="camera">
               <details class="more">
-                <summary>Vị trí camera chỉnh tay</summary>
+                <summary>Manual camera position</summary>
                 <div class="stack cam-pos">
-                  <label class="field">Ngang <output id="camXOut"></output>
+                  <label class="field">Side <output id="camXOut"></output>
                     <input id="camX" type="range" min="-8" max="8" step="0.05" />
                   </label>
-                  <label class="field">Cao <output id="camYOut"></output>
+                  <label class="field">Height <output id="camYOut"></output>
                     <input id="camY" type="range" min="-5" max="8" step="0.05" />
                   </label>
-                  <label class="field">Sâu <output id="camZOut"></output>
+                  <label class="field">Depth <output id="camZOut"></output>
                     <input id="camZ" type="range" min="-40" max="5" step="0.1" />
                   </label>
-                  <label class="field">Khung hình <output id="camFrameOut"></output>
+                  <label class="field">Framing <output id="camFrameOut"></output>
                     <input id="camFrame" type="range" min="0.4" max="2.5" step="0.01" />
                   </label>
-                  <label class="field">Điểm tụ ngang <output id="camVxOut"></output>
+                  <label class="field">Vanishing point X <output id="camVxOut"></output>
                     <input id="camVx" type="range" min="-0.9" max="0.9" step="0.01" />
                   </label>
-                  <label class="field">Điểm tụ dọc <output id="camVyOut"></output>
+                  <label class="field">Vanishing point Y <output id="camVyOut"></output>
                     <input id="camVy" type="range" min="-0.9" max="0.9" step="0.01" />
                   </label>
-                  <button id="camReset" type="button" class="wide ghost">Đặt lại camera</button>
+                  <button id="camReset" type="button" class="wide ghost">Reset camera</button>
                 </div>
               </details>
             </fieldset>
 
-            <!-- Nhạc -->
+            <!-- Music -->
             <fieldset data-tab="music">
-              <legend>Nguồn nhạc</legend>
-              <label class="field">Phát từ
+              <legend>Source</legend>
+              <label class="field">Play from
                 <select id="music">
-                  <option value="none">Tắt nhạc</option>
-                  <option value="synth">Nhạc có sẵn</option>
-                  <option value="file">Bài của bạn...</option>
+                  <option value="none">No music</option>
+                  <option value="synth">Built-in tracks</option>
+                  <option value="file">Your own track...</option>
                 </select>
               </label>
               <div id="trackWrap" class="stack">
-                <label class="field">Bài
+                <label class="field">Track
                   <select id="track"></select>
                 </label>
                 <div class="field-row">
-                  <span class="field-label">Phát</span>
-                  <select id="stems" class="compact" aria-label="Phát">
-                    <option value="full">Cả bài</option>
-                    <option value="beat">Chỉ trống</option>
+                  <span class="field-label">Play</span>
+                  <select id="stems" class="compact" aria-label="Play">
+                    <option value="full">Full mix</option>
+                    <option value="beat">Drums only</option>
                   </select>
                 </div>
                 <p id="trackInfo" class="hint"></p>
@@ -247,116 +249,116 @@
               <div id="songWrap" class="song hidden">
                 <p id="songInfo" class="hint"></p>
                 <div class="row three">
-                  <button id="half" type="button" title="Nhịp đang nhanh gấp đôi">÷2</button>
-                  <button id="double" type="button" title="Nhịp đang chậm một nửa">×2</button>
-                  <button id="pick" type="button">Đổi bài</button>
+                  <button id="half" type="button" title="The tempo reads twice too fast">÷2</button>
+                  <button id="double" type="button" title="The tempo reads half too slow">×2</button>
+                  <button id="pick" type="button">Change track</button>
                 </div>
               </div>
-              <label class="field">Âm lượng <output id="volumeOut"></output>
+              <label class="field">Volume <output id="volumeOut"></output>
                 <input id="volume" type="range" min="0" max="1" step="0.05" />
               </label>
             </fieldset>
 
             <fieldset data-tab="music">
-              <legend>Nhịp độ</legend>
+              <legend>Tempo</legend>
               <label class="field">BPM <output id="bpmOut"></output>
                 <input id="bpm" type="range" min="30" max="240" step="1" />
               </label>
-              <p class="hint">Hoặc bấm <strong>Gõ nhịp</strong> dưới hình (phím T) đều theo nhạc.</p>
-              <label class="field">Lệch hình so với nhạc <output id="syncOut"></output>
+              <p class="hint">Or press <strong>Tap</strong> under the picture (key T) in time with the music.</p>
+              <label class="field">Picture offset from music <output id="syncOut"></output>
                 <input id="sync" type="range" min="-300" max="300" step="5" />
               </label>
             </fieldset>
 
-            <!-- Hậu kỳ -->
+            <!-- Look -->
             <fieldset data-tab="post">
-              <legend>Màu</legend>
-              <label class="field">Bảng màu
+              <legend>Colour</legend>
+              <label class="field">Palette
                 <select id="palette"></select>
               </label>
               <div class="field-row">
-                <span class="field-label">Tự đổi màu</span>
-                <select id="paletteEvery" class="compact" aria-label="Tự đổi màu">
-                  <option value="0">Không</option>
-                  <option value="4">Mỗi 4 nhịp</option>
-                  <option value="8">Mỗi 8 nhịp</option>
-                  <option value="16">Mỗi 16 nhịp</option>
+                <span class="field-label">Cycle palette</span>
+                <select id="paletteEvery" class="compact" aria-label="Cycle palette">
+                  <option value="0">Never</option>
+                  <option value="4">Every 4 beats</option>
+                  <option value="8">Every 8 beats</option>
+                  <option value="16">Every 16 beats</option>
                 </select>
               </div>
             </fieldset>
 
             <fieldset data-tab="post">
-              <legend>Tí hon</legend>
-              <label class="field">Tilt-shift (cảnh này) <output id="tiltShiftOut"></output>
+              <legend>Miniature</legend>
+              <label class="field">Tilt-shift (this scene) <output id="tiltShiftOut"></output>
                 <input id="tiltShift" type="range" min="0" max="1" step="0.05" />
               </label>
-              <label class="check" id="stopMotionWrap"><input id="stopMotion" type="checkbox" role="switch" /> Stop-motion 12 hình/giây</label>
+              <label class="check" id="stopMotionWrap"><input id="stopMotion" type="checkbox" role="switch" /> Stop-motion at 12 fps</label>
             </fieldset>
 
             <fieldset data-tab="post">
-              <legend>Chất phim</legend>
+              <legend>Film</legend>
               <div id="postPanel" class="post-panel"></div>
             </fieldset>
 
-            <!-- Xuất -->
+            <!-- Export -->
             <fieldset data-tab="export">
-              <legend>Ghi video</legend>
+              <legend>Record video</legend>
               <div class="field-row">
-                <span class="field-label">Khung hình</span>
-                <select id="aspect" class="compact" aria-label="Khung hình">
-                  <option value="16:9">16:9 ngang</option>
-                  <option value="9:16">9:16 dọc</option>
-                  <option value="1:1">1:1 vuông</option>
+                <span class="field-label">Frame</span>
+                <select id="aspect" class="compact" aria-label="Frame">
+                  <option value="16:9">16:9 landscape</option>
+                  <option value="9:16">9:16 portrait</option>
+                  <option value="1:1">1:1 square</option>
                 </select>
               </div>
               <div class="field-row">
-                <span class="field-label">Độ dài</span>
-                <select id="recordBeats" class="compact" aria-label="Độ dài">
-                  <option value="8">8 nhịp</option>
-                  <option value="16">16 nhịp</option>
-                  <option value="32">32 nhịp</option>
-                  <option value="64">64 nhịp (4 hồi)</option>
-                  <option value="128">128 nhịp (trọn bài)</option>
+                <span class="field-label">Length</span>
+                <select id="recordBeats" class="compact" aria-label="Length">
+                  <option value="8">8 beats</option>
+                  <option value="16">16 beats</option>
+                  <option value="32">32 beats</option>
+                  <option value="64">64 beats (4 acts)</option>
+                  <option value="128">128 beats (full track)</option>
                 </select>
               </div>
-              <button id="record" type="button" class="wide record">Ghi video từ nhịp 1</button>
-              <p class="hint">Ghi đúng khung đã chọn, kèm nhạc nếu đang bật. Giữ tab mở tới khi xong.</p>
+              <button id="record" type="button" class="wide record">Record from beat 1</button>
+              <p class="hint">Records the chosen frame, with music if it is on. Keep this tab open until it finishes.</p>
             </fieldset>
 
             <fieldset data-tab="export">
-              <legend>Hiệu năng khi xem</legend>
-              <label class="field">Độ phân giải
+              <legend>Preview quality</legend>
+              <label class="field">Resolution
                 <select id="resolution">
-                  <option value="screen">Theo màn hình (nét nhất)</option>
+                  <option value="screen">Match screen (sharpest)</option>
                   <option value="1440">1440p</option>
-                  <option value="1080">1080p (cân bằng)</option>
-                  <option value="720">720p (mượt)</option>
-                  <option value="540">540p (máy yếu)</option>
+                  <option value="1080">1080p (balanced)</option>
+                  <option value="720">720p (smooth)</option>
+                  <option value="540">540p (low-end)</option>
                 </select>
               </label>
-              <label class="field">Khi máy giật
+              <label class="field">When it stutters
                 <select id="quality">
-                  <option value="auto">Tự hạ độ phân giải</option>
-                  <option value="high">Giữ nguyên</option>
-                  <option value="low">Luôn hạ còn 2/3</option>
+                  <option value="auto">Lower resolution automatically</option>
+                  <option value="high">Keep as is</option>
+                  <option value="low">Always render at 2/3</option>
                 </select>
               </label>
               <p id="qualityInfo" class="hint mono"></p>
             </fieldset>
 
-            <!-- Chơi -->
+            <!-- Play -->
             <fieldset data-tab="play">
-              <legend>Màn chơi</legend>
+              <legend>Levels</legend>
               <div id="gameMenu" class="dz-menu"></div>
             </fieldset>
 
             <fieldset data-tab="play">
               <details class="more">
-                <summary>Cách chơi</summary>
+                <summary>How to play</summary>
                 <ul class="rules">
-                  <li>Gõ <kbd>Space</kbd>, <kbd>F</kbd>, <kbd>J</kbd> hoặc chạm vào hình khi chấm tròn chạm vạch đích bên trái. Chấm đỏ nhỏ là nhịp lẻ.</li>
-                  <li>Lệch dưới 50 ms là Hoàn hảo, dưới 110 ms là Tốt. Chuỗi trúng dài nhân điểm lên 2, 3, 4.</li>
-                  <li><kbd>Esc</kbd> hoặc Thoát để về cảnh, màu và nhạc như trước. Thấy lệch nhịp thì chỉnh "Lệch hình so với nhạc" ở tab Nhạc.</li>
+                  <li>Press <kbd>Space</kbd>, <kbd>F</kbd>, <kbd>J</kbd> or tap the picture when a dot reaches the target on the left. Small red dots are off-beats.</li>
+                  <li>Under 50 ms off is Perfect, under 110 ms is Good. A long streak multiplies your score by 2, 3, 4.</li>
+                  <li><kbd>Esc</kbd> or Quit returns the scene, palette and music to how they were. If the beat feels off, adjust "Picture offset from music" in the Music tab.</li>
                 </ul>
               </details>
             </fieldset>

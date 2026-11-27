@@ -181,7 +181,7 @@ const CYBER_SIGNS: readonly SignSpot[] = [
 
 export const cybercity: SceneDef = {
   id: 'cybercity',
-  name: 'Thành phố tương lai',
+  name: 'Future City',
   bounds: [-42, 42, DROP, 62, -LEN - 16, 0],
   signs: CYBER_SIGNS,
   build: buildCyberCity,
@@ -204,7 +204,7 @@ export const cybercity: SceneDef = {
   lights: CYBER_LIGHTS,
   highAngle: { lift: 3.2, frame: 1.4, vy: 0.86, spread: 0.8 },
   mover: {
-    label: 'Xe bay tuần tra',
+    label: 'A flying patrol car',
     build: buildSpinner,
     length: 5,
     trip: { tripBeats: 18, farZ: -158, stopZ: -26, goneZ: 34 },

@@ -38,22 +38,22 @@ const pose = (p: Partial<DirectorPose>): DirectorPose => ({ ...NEUTRAL_POSE, ...
 
 /** Big statements, picked on a new song section. */
 export const BIG_SHOTS: readonly Treatment[] = [
-  { id: 'hero', name: 'Góc thấp anh hùng', from: pose({ dy: -0.3, vy: -0.32, frame: 0.85 }), to: pose({ dy: -0.36, vy: -0.4, frame: 0.78 }) },
-  { id: 'overhead', name: 'Nhìn từ trên cao', from: pose({ high: 1, vy: 0.08, frame: 1.08 }), to: pose({ high: 1, vy: 0.14, frame: 0.96 }) },
-  { id: 'vertigo', name: 'Khung cực rộng', from: pose({ frame: 1.75, dz: -0.5 }), to: pose({ frame: 1.55, dz: -0.35 }) },
-  { id: 'offaxis', name: 'Lệch điểm tụ', from: pose({ vx: 0.5, vy: 0.18, dx: -0.2 }), to: pose({ vx: 0.38, vy: 0.12, dx: -0.12 }) },
-  { id: 'wide-high', name: 'Toàn cảnh cao', from: pose({ high: 0.7, frame: 1.32, dy: 0.12 }), to: pose({ high: 0.7, frame: 1.2, dy: 0.08 }) },
-  { id: 'offaxis-left', name: 'Lệch điểm tụ trái', from: pose({ vx: -0.48, vy: -0.12, dx: 0.2 }), to: pose({ vx: -0.36, vy: -0.08, dx: 0.12 }) },
+  { id: 'hero', name: 'Hero low angle', from: pose({ dy: -0.3, vy: -0.32, frame: 0.85 }), to: pose({ dy: -0.36, vy: -0.4, frame: 0.78 }) },
+  { id: 'overhead', name: 'Overhead', from: pose({ high: 1, vy: 0.08, frame: 1.08 }), to: pose({ high: 1, vy: 0.14, frame: 0.96 }) },
+  { id: 'vertigo', name: 'Ultra wide', from: pose({ frame: 1.75, dz: -0.5 }), to: pose({ frame: 1.55, dz: -0.35 }) },
+  { id: 'offaxis', name: 'Off-axis', from: pose({ vx: 0.5, vy: 0.18, dx: -0.2 }), to: pose({ vx: 0.38, vy: 0.12, dx: -0.12 }) },
+  { id: 'wide-high', name: 'High wide', from: pose({ high: 0.7, frame: 1.32, dy: 0.12 }), to: pose({ high: 0.7, frame: 1.2, dy: 0.08 }) },
+  { id: 'offaxis-left', name: 'Off-axis left', from: pose({ vx: -0.48, vy: -0.12, dx: 0.2 }), to: pose({ vx: -0.36, vy: -0.08, dx: 0.12 }) },
 ];
 
 /** Quieter moves, picked inside a section. */
 export const DRIFT_SHOTS: readonly Treatment[] = [
-  { id: 'push-in', name: 'Đẩy máy vào', from: pose({ frame: 1 }), to: pose({ frame: 0.68, dz: 0.2 }) },
-  { id: 'pull-out', name: 'Kéo máy ra', from: pose({ frame: 0.8 }), to: pose({ frame: 1.18 }) },
-  { id: 'truck-right', name: 'Trượt ngang phải', from: pose({ dx: -0.32, vx: -0.06 }), to: pose({ dx: 0.32, vx: 0.06 }) },
-  { id: 'truck-left', name: 'Trượt ngang trái', from: pose({ dx: 0.32, vx: 0.06 }), to: pose({ dx: -0.32, vx: -0.06 }) },
-  { id: 'crane-up', name: 'Cần cẩu lên', from: pose({ dy: -0.15, vy: -0.1 }), to: pose({ dy: 0.25, vy: 0.2 }) },
-  { id: 'level', name: 'Chính diện', from: pose({ frame: 0.95 }), to: pose({ frame: 0.9 }) },
+  { id: 'push-in', name: 'Push in', from: pose({ frame: 1 }), to: pose({ frame: 0.68, dz: 0.2 }) },
+  { id: 'pull-out', name: 'Pull out', from: pose({ frame: 0.8 }), to: pose({ frame: 1.18 }) },
+  { id: 'truck-right', name: 'Truck right', from: pose({ dx: -0.32, vx: -0.06 }), to: pose({ dx: 0.32, vx: 0.06 }) },
+  { id: 'truck-left', name: 'Truck left', from: pose({ dx: 0.32, vx: 0.06 }), to: pose({ dx: -0.32, vx: -0.06 }) },
+  { id: 'crane-up', name: 'Crane up', from: pose({ dy: -0.15, vy: -0.1 }), to: pose({ dy: 0.25, vy: 0.2 }) },
+  { id: 'level', name: 'Straight on', from: pose({ frame: 0.95 }), to: pose({ frame: 0.9 }) },
 ];
 
 /** Beats per phrase when a section is longer than one: a 4-bar phrase. */

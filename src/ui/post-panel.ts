@@ -1,5 +1,5 @@
-// The Hậu kỳ (Post Process) tab: presets, then grouped sliders for light, colour, film texture
-// and the optional ink bleed. Built from POST_RANGES so a new setting only needs a label here.
+// The Post Process tab: presets, then grouped sliders for light, colour, film texture and the
+// optional ink bleed and Comic Print looks. Built from POST_RANGES so a new setting only needs a label here.
 import {
   POST_PRESETS,
   POST_RANGES,
@@ -17,40 +17,53 @@ export interface PostPanel {
   setDisabled(disabled: boolean): void;
 }
 
+type GroupId = 'light' | 'colour' | 'texture' | 'ink' | 'comic';
+
 interface Group {
+  readonly id: GroupId;
   readonly title: string;
   readonly keys: readonly PostNumericKey[];
 }
 
 const LABELS: Readonly<Record<PostNumericKey, string>> = {
-  bloom: 'Bloom (hào quang đèn)',
-  fog: 'Sương mù và tia sáng',
-  exposure: 'Phơi sáng',
-  contrast: 'Tương phản',
-  saturation: 'Độ bão hoà (bảng màu)',
-  toneAmount: 'Độ nhuộm màu',
-  grain: 'Hạt phim (grain)',
-  grainSize: 'Cỡ hạt',
-  texture: 'Vân giấy, nhũ tương',
-  scratches: 'Vết xước phim',
-  flicker: 'Chập chờn đèn chiếu',
-  vignette: 'Tối góc (vignette)',
-  aberration: 'Viền màu ống kính',
-  trails: 'Vệt chuyển động',
-  ink: 'Mực loang (ink bleed)',
-  inkSpread: 'Độ loang của mực',
+  cine: 'Cinematic light',
+  bloom: 'Bloom (glow around lights)',
+  fog: 'Fog and light shafts',
+  exposure: 'Exposure',
+  contrast: 'Contrast',
+  saturation: 'Saturation (colour palettes)',
+  toneAmount: 'Tint strength',
+  grain: 'Film grain',
+  grainSize: 'Grain size',
+  texture: 'Paper and emulsion texture',
+  scratches: 'Film scratches',
+  flicker: 'Projector flicker',
+  vignette: 'Vignette',
+  aberration: 'Lens colour fringing',
+  trails: 'Motion trails',
+  ink: 'Ink bleed',
+  inkSpread: 'Ink spread',
+  comic: 'Comic Print',
+  comicDot: 'Halftone dot size',
 };
 
 const GROUPS: readonly Group[] = [
-  { title: 'Ánh sáng và không khí', keys: ['bloom', 'fog', 'exposure', 'contrast'] },
-  { title: 'Màu', keys: ['saturation', 'toneAmount'] },
-  { title: 'Hạt và chất liệu', keys: ['grain', 'grainSize', 'texture', 'scratches', 'flicker', 'vignette', 'aberration', 'trails'] },
-  { title: 'Mực loang (tuỳ chọn)', keys: ['ink', 'inkSpread'] },
+  { id: 'light', title: 'Light and atmosphere', keys: ['cine', 'bloom', 'fog', 'exposure', 'contrast'] },
+  { id: 'colour', title: 'Colour', keys: ['saturation', 'toneAmount'] },
+  { id: 'texture', title: 'Grain and texture', keys: ['grain', 'grainSize', 'texture', 'scratches', 'flicker', 'vignette', 'aberration', 'trails'] },
+  { id: 'ink', title: 'Ink bleed (optional)', keys: ['ink', 'inkSpread'] },
+  { id: 'comic', title: 'Comic Print (optional)', keys: ['comic', 'comicDot'] },
 ];
+
+const HINTS: Readonly<Partial<Record<GroupId, string>>> = {
+  light: 'Cinematic light adds pools under the lamps, a spot and backlight on the dancer, depth haze, lamp streaks and a film tone curve. 0% is the original flat look.',
+  ink: 'The frame printed as ink soaking into paper, with a slight hand-drawn wobble. 0% is off.',
+  comic: 'Halftone dots, flat colour bands, bold ink outlines and hatched shadows on paper. 0% is off.',
+};
 
 const format = (key: PostNumericKey, v: number): string => {
   if (key === 'exposure') return `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`;
-  if (key === 'grainSize') return `${v.toFixed(1)} px`;
+  if (key === 'grainSize' || key === 'comicDot') return `${v.toFixed(1)} px`;
   if (key === 'trails') return `${Math.round(v * 100)}%`;
   return `${Math.round(v * 100)}%`;
 };
@@ -71,14 +84,14 @@ export function createPostPanel(root: HTMLElement, onChange: (next: PostSettings
   // Presets first: most people pick a look, then nudge it.
   const presetRow = el('div', 'post-presets');
   const preset = el('select');
-  preset.setAttribute('aria-label', 'Kiểu hậu kỳ có sẵn');
-  preset.append(new Option('Chọn kiểu có sẵn...', ''), ...POST_PRESETS.map((p) => new Option(p.name, p.id)));
+  preset.setAttribute('aria-label', 'Post process presets');
+  preset.append(new Option('Pick a preset...', ''), ...POST_PRESETS.map((p) => new Option(p.name, p.id)));
   preset.addEventListener('change', () => {
     if (!preset.value) return;
     onChange(applyPreset(preset.value));
     preset.value = '';
   });
-  const reset = el('button', '', 'Đặt lại');
+  const reset = el('button', '', 'Reset');
   reset.type = 'button';
   reset.addEventListener('click', () => onChange(applyPreset('default')));
   presetRow.append(preset, reset);
@@ -89,10 +102,17 @@ export function createPostPanel(root: HTMLElement, onChange: (next: PostSettings
   const colour = el('input');
   colour.type = 'checkbox';
   colour.addEventListener('change', () => emit({ colour: colour.checked }));
-  colourWrap.append(colour, document.createTextNode(' Áp hậu kỳ cho cả bảng màu thường (không chỉ noir)'));
+  colourWrap.append(colour, document.createTextNode(' Grade the colour palettes too (not only noir)'));
   controls.push(colour);
 
-  const toneWrap = el('label', 'field', 'Nhuộm hai tông');
+  const twosWrap = el('label', 'check');
+  const twos = el('input');
+  twos.type = 'checkbox';
+  twos.addEventListener('change', () => emit({ comicTwos: twos.checked }));
+  twosWrap.append(twos, document.createTextNode(' Animate on twos (hold every other frame)'));
+  controls.push(twos);
+
+  const toneWrap = el('label', 'field', 'Split tone');
   const tone = el('select');
   tone.append(...TONE_IDS.map((id) => new Option(TONE_NAMES[id], id)));
   tone.addEventListener('change', () => emit({ tone: tone.value as ToneId }));
@@ -102,7 +122,7 @@ export function createPostPanel(root: HTMLElement, onChange: (next: PostSettings
   for (const group of GROUPS) {
     const box = el('div', 'post-group');
     box.append(el('h3', 'post-title', group.title));
-    if (group.title === 'Màu') box.append(colourWrap, toneWrap);
+    if (group.id === 'colour') box.append(colourWrap, toneWrap);
     for (const key of group.keys) {
       const { min, max, step } = POST_RANGES[key];
       const label = el('label', 'field', LABELS[key]);
@@ -122,15 +142,16 @@ export function createPostPanel(root: HTMLElement, onChange: (next: PostSettings
       sliders.set(key, { input, out });
       controls.push(input);
     }
-    if (group.keys.includes('ink')) {
-      box.append(el('p', 'hint', 'Ảnh in như mực thấm vào giấy, viền rung nhẹ như vẽ tay. Để 0% là tắt.'));
-    }
+    if (group.id === 'comic') box.append(twosWrap);
+    const hint = HINTS[group.id];
+    if (hint) box.append(el('p', 'hint', hint));
     root.append(box);
   }
 
   const sync = (post: PostSettings): void => {
     current = post;
     colour.checked = post.colour;
+    twos.checked = post.comicTwos;
     tone.value = post.tone;
     for (const [key, { input, out }] of sliders) {
       input.value = String(post[key]);
@@ -138,6 +159,10 @@ export function createPostPanel(root: HTMLElement, onChange: (next: PostSettings
     }
     const inkOn = post.ink > 0;
     sliders.get('inkSpread')?.input.closest('label')?.classList.toggle('dim', !inkOn);
+    const comicOn = post.comic > 0;
+    sliders.get('comicDot')?.input.closest('label')?.classList.toggle('dim', !comicOn);
+    // .dim only styles .field rows, so the checkbox row fades inline.
+    twosWrap.style.opacity = comicOn ? '' : '0.45';
   };
 
   return {

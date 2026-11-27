@@ -84,7 +84,7 @@ describe('levels', () => {
   test('levels get harder in order: level 1 on-beat only, then more notes and more off-beats', () => {
     const [one, two, three] = LEVELS;
     const offs = (l: typeof one) => l.chart.filter((n) => n.kind === 'off').length;
-    expect(LEVELS.map((l) => l.difficulty)).toEqual(['Dễ', 'Vừa', 'Khó']);
+    expect(LEVELS.map((l) => l.difficulty)).toEqual(['Easy', 'Medium', 'Hard']);
     expect(one.chart.every((n) => n.kind === 'beat')).toBe(true);
     expect(offs(two)).toBeGreaterThan(0);
     expect(offs(three)).toBeGreaterThan(offs(two));
@@ -292,7 +292,7 @@ describe('count-in', () => {
   test('counts 4, 3, 2, 1 down to the first note, then says go', async () => {
     const { countInText } = await import('../src/game/hud');
     expect([-0.2, 0, 0.9, 1, 2.5, 3.99, 4, 4.8, 5].map((b) => countInText(b, 4))).toEqual([
-      'Sẵn sàng', '4', '4', '3', '2', '1', 'Vào!', '', '',
+      'Ready', '4', '4', '3', '2', '1', 'Go!', '', '',
     ]);
   });
 });
@@ -300,13 +300,13 @@ describe('count-in', () => {
 describe('results pass meter', () => {
   test('shows how far past the mark a pass went', async () => {
     const { passMeter } = await import('../src/game/results');
-    expect(passMeter(0.724, 0.6, true)).toMatchObject({ accuracy: 72, passMark: 60, gap: 12, text: 'Cần 60% để qua, bạn hơn 12%.' });
-    expect(passMeter(0.6, 0.6, true)).toMatchObject({ accuracy: 60, gap: 0, text: 'Cần 60% để qua, bạn vừa chạm mốc.' });
+    expect(passMeter(0.724, 0.6, true)).toMatchObject({ accuracy: 72, passMark: 60, gap: 12, text: 'Needed 60% to pass, you beat it by 12%.' });
+    expect(passMeter(0.6, 0.6, true)).toMatchObject({ accuracy: 60, gap: 0, text: 'Needed 60% to pass, you hit it exactly.' });
   });
 
   test('a fail never reads as reaching the mark, and always misses by at least 1%', async () => {
     const { passMeter } = await import('../src/game/results');
-    expect(passMeter(0.5996, 0.6, false)).toMatchObject({ accuracy: 59, gap: 1, text: 'Cần 60% để qua, còn thiếu 1%.' });
+    expect(passMeter(0.5996, 0.6, false)).toMatchObject({ accuracy: 59, gap: 1, text: 'Needed 60% to pass, 1% short.' });
     expect(passMeter(0.41, 0.7, false)).toMatchObject({ accuracy: 41, gap: 29 });
     expect(passMeter(0, 0.6, false)).toMatchObject({ accuracy: 0, gap: 60 });
   });

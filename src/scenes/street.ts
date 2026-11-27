@@ -256,7 +256,7 @@ const STREET_SIGNS: readonly SignSpot[] = [
 
 export const street: SceneDef = {
   id: 'street',
-  name: 'Phố đêm',
+  name: 'Night Street',
   bounds: [-(WALK + DEEP), WALK + DEEP, -2, 24, -LEN - 8, 0],
   signs: STREET_SIGNS,
   build: buildStreet,
@@ -281,7 +281,7 @@ export const street: SceneDef = {
   // tilt-shift miniature reads best from.
   highAngle: { lift: 2.3, frame: 1.4, vy: 0.9, spread: 0.8 },
   mover: {
-    label: 'Xe buýt chạy qua',
+    label: 'A bus drives past',
     build: buildBus,
     length: 12,
     trip: { tripBeats: 24, farZ: -150, stopZ: -30, goneZ: 40 },

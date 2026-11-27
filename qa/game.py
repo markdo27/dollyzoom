@@ -1,7 +1,7 @@
-"""Level mode in a real browser: opens the Chơi tab, plays level 1 by pressing Space on the notes
+"""Level mode in a real browser: opens the Play tab, plays level 1 by pressing Space on the notes
 (read from the window.__dzGame debug hook, which needs ?qa in the URL outside dev builds), skips a few
 on purpose, checks the count-in, the results card and the music fading out under it, the unlock of
-level 2, that Esc / Thoát put back the scene and palette from before, that the user's own song file
+level 2, that Esc / Quit put back the scene and palette from before, that the user's own song file
 comes back after a level, and a phone-size run (start button visible right after opening the tab).
 Serve with: npx vite --port 5182 --strictPort --config qa/vite.game.config.mjs (no HMR: a reload mid-level breaks the run)
 Usage: python qa/game.py http://localhost:5182   (or the live https URL; ?qa=1 is added either way)
@@ -23,11 +23,11 @@ INIT = "if (!sessionStorage.getItem('qaInit')) { sessionStorage.setItem('qaInit'
        % json.dumps(json.dumps(BEFORE))
 SKIP = {10, 11, 40}          # notes left unplayed on purpose: late misses
 SHOT_AFTER = 9               # mid-play screenshot right after this note (the next two are skipped)
-NUDGE = {20: 0.08, 21: -0.075, 50: 0.085}   # notes pressed this many seconds late (+) or early (-): Tốt
+NUDGE = {20: 0.08, 21: -0.075, 50: 0.085}   # notes pressed this many seconds late (+) or early (-): Good
 LEAD = 0.006                 # seconds the key press takes to reach the page
 FADE_S = 1.2                 # the level song fades out over this long under the results card
 CLICK_BPM = 120              # tempo of the generated click-track song file
-# Records every text the count-in shows, so the 4 3 2 1 / Vào! sequence can be checked after the run.
+# Records every text the count-in shows, so the 4 3 2 1 / Go! sequence can be checked after the run.
 WATCH_COUNT = """() => {
   window.__counts = [];
   const el = document.querySelector('.dz-count');
@@ -149,17 +149,17 @@ async def desktop(b, errors):
     print('before:', {k: v for k, v in (await picked(pg)).items() if k != 'saved'})
     s = await play_level_one(pg)
     print('progress saved:', await pg.evaluate("localStorage.getItem('dollyzoom.game.v1')"))
-    # Chơi lại after the fade must bring the song back at full volume; then Esc out of the retry.
-    await pg.click('.dz-res-actions button:has-text("Chơi lại")')
+    # Play again after the fade must bring the song back at full volume; then Esc out of the retry.
+    await pg.click('.dz-res-actions button:has-text("Play again")')
     s = await wait_phase(pg, 'playing', 30)
     await pg.wait_for_timeout(1500)
     s = await state(pg)
-    print('Chơi lại after the fade: phase', s['phase'], '| music', s['music'], f"| clock {await pg.evaluate('window.__dzGame.clock()'):.2f}")
+    print('Play again after the fade: phase', s['phase'], '| music', s['music'], f"| clock {await pg.evaluate('window.__dzGame.clock()'):.2f}")
     await pg.keyboard.press('Escape')
     await wait_phase(pg, 'idle', 10)
     await pg.wait_for_timeout(600)
     p = await picked(pg)
-    print('after Chơi lại + Esc:', {k: v for k, v in p.items() if k != 'saved'}, '| restored:', same_as_before(p),
+    print('after Play again + Esc:', {k: v for k, v in p.items() if k != 'saved'}, '| restored:', same_as_before(p),
           '| music', (await state(pg))['music'])
     lvl2 = pg.locator('[data-level="cho-dem"]')
     print('level 2 unlocked:', await lvl2.locator('[data-start]').count() == 1, '|', (await lvl2.inner_text()).replace('\n', ' | '))
@@ -240,7 +240,7 @@ async def mobile(b, errors):
       return { visible: r.top >= stage && r.bottom <= tabs, cardTop: Math.round(card.top), button: [Math.round(r.top), Math.round(r.bottom)],
                stage: Math.round(stage), tabs: Math.round(tabs), scrollY: Math.round(window.scrollY) };
     }""")
-    print('mobile start button right after opening Chơi:', gap)
+    print('mobile start button right after opening Play:', gap)
     if not gap['visible']:
         await pg.eval_on_selector('[data-start="pho-dem"]', "el => el.scrollIntoView({ block: 'center' })")
         await pg.wait_for_timeout(200)

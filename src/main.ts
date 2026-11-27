@@ -19,6 +19,7 @@ import { ACT_TITLES, storyAt, storyPaletteEvery, storyPunchAt } from './story';
 import { DANCER_IDS, DANCER_NAMES, isDancerId } from './scenes/person';
 import { QUALITIES, type Quality } from './settings';
 import { createGovernor } from './quality';
+import { comicOnTwos } from './post-settings';
 import { previewSize, RESOLUTIONS, type Resolution } from './backing';
 import { DIRECTOR_MODES, directedAdjust, directorAt, type DirectorMode, type DirectorShot } from './director';
 import { initTabs } from './ui/tabs';
@@ -225,12 +226,12 @@ async function ensureMusic(): Promise<void> {
 async function playMusicAt(b: number): Promise<void> {
   try {
     await ensureMusic();
-    // A level may have started while the song loaded (first tap on "Chơi", then "Bắt đầu"); it owns the
+    // A level may have started while the song loaded (first tap on "Play", then "Start"); it owns the
     // music now, and playing from the stale beat `b` would jump its clock past the count-in.
     if (game.active()) return;
     if (music.kind() !== 'none') await music.play(secondsFor(b));
   } catch (err) {
-    setStatus(errorText(err, 'Không phát được nhạc.'), true);
+    setStatus(errorText(err, 'Could not play the music.'), true);
   }
 }
 
@@ -249,7 +250,7 @@ function unlockAudioOnce(): void {
     void playMusicAt(beats).then(() => {
       if (music.isPlaying()) {
         events.forEach((n) => document.removeEventListener(n, start, true));
-        setStatus('Nhạc đang phát.');
+        setStatus('Music is playing.');
       }
     });
   };
@@ -287,7 +288,7 @@ async function restoreSong(prev: SongSnapshot): Promise<void> {
   }
   syncControls();
   if (playing && musicChoice === music.kind() && musicChoice !== 'none') await music.play(secondsFor(0));
-  setStatus(prev.choice === 'file' && !file ? 'Đã thoát màn chơi. Chọn lại bài của bạn ở tab Nhạc.' : 'Đã thoát màn chơi.');
+  setStatus(prev.choice === 'file' && !file ? 'Left the level. Pick your track again in the Music tab.' : 'Left the level.');
   syncControls();
 }
 
@@ -302,11 +303,11 @@ async function chooseMusic(kind: MusicKind): Promise<void> {
   if (kind === 'none') {
     music.useNone();
     songText = '';
-    setStatus('Đã tắt nhạc.');
+    setStatus('Music off.');
   } else {
     await music.useSynth(settings.bpm, settings.track, settings.stems);
     if (playing) await playMusicAt(beats);
-    setStatus(`Nhạc ${TRACKS[settings.track].name} theo ${settings.bpm} BPM.`);
+    setStatus(`${TRACKS[settings.track].name} at ${settings.bpm} BPM.`);
   }
   syncControls();
 }
@@ -316,32 +317,32 @@ async function chooseTrack(id: TrackId): Promise<void> {
   if (id === settings.track) return;
   update({ track: id, bpm: TRACKS[id].suggestedBpm });
   if (music.kind() !== 'synth') {
-    setStatus(`Đã chọn ${TRACKS[id].name}, ${settings.bpm} BPM. Bấm Chạy để nghe.`);
+    setStatus(`Picked ${TRACKS[id].name}, ${settings.bpm} BPM. Press play to listen.`);
     return;
   }
-  setStatus(`Đang dựng bài ${TRACKS[id].name}...`);
+  setStatus(`Building ${TRACKS[id].name}...`);
   try {
     await music.setTrack(id, settings.stems);
-    if (settings.track === id) setStatus(`Nhạc ${TRACKS[id].name} theo ${settings.bpm} BPM.`);
+    if (settings.track === id) setStatus(`${TRACKS[id].name} at ${settings.bpm} BPM.`);
   } catch (err) {
-    setStatus(errorText(err, 'Không dựng được bài này.'), true);
+    setStatus(errorText(err, 'Could not build this track.'), true);
   }
 }
 
 async function loadSong(file: File): Promise<void> {
-  setStatus('Đang đọc bài và bắt nhịp...');
+  setStatus('Reading the track and finding the beat...');
   try {
     const info = await music.useFile(file);
     musicChoice = 'file';
     beats = 0;
     lastBeat = -1;
     update({ bpm: Math.min(MAX_BPM, Math.max(MIN_BPM, info.bpm)) });
-    const sure = info.confidence >= 0.15 ? '' : ' Nhịp chưa rõ, thử ÷2, ×2 hoặc gõ nhịp.';
-    songText = `${info.name}: ${settings.bpm} BPM, phách đầu ở ${info.offset.toFixed(2)} s.`;
+    const sure = info.confidence >= 0.15 ? '' : ' The beat is unclear, try ÷2, ×2 or tap tempo.';
+    songText = `${info.name}: ${settings.bpm} BPM, first beat at ${info.offset.toFixed(2)} s.`;
     if (playing) await music.play(0);
-    setStatus(`Đã bắt nhịp: ${settings.bpm} BPM.${sure}`, sure !== '');
+    setStatus(`Beat found: ${settings.bpm} BPM.${sure}`, sure !== '');
   } catch (err) {
-    setStatus(errorText(err, 'Không đọc được bài nhạc.'), true);
+    setStatus(errorText(err, 'Could not read this track.'), true);
   } finally {
     musicFile.value = '';
     syncControls();
@@ -351,11 +352,11 @@ async function loadSong(file: File): Promise<void> {
 function scaleTempo(factor: number): void {
   const bpm = settings.bpm * factor;
   if (bpm < MIN_BPM || bpm > MAX_BPM) {
-    setStatus(`BPM phải nằm trong ${MIN_BPM} đến ${MAX_BPM}.`, true);
+    setStatus(`BPM must be between ${MIN_BPM} and ${MAX_BPM}.`, true);
     return;
   }
   update({ bpm });
-  setStatus(`Đổi nhịp thành ${settings.bpm} BPM.`);
+  setStatus(`Tempo set to ${settings.bpm} BPM.`);
 }
 
 // ---- Rendering ------------------------------------------------------------------------------
@@ -421,7 +422,7 @@ function renderAt(b: number): void {
   // The miniature look: things in the set step at a film frame rate; camera and colour stay smooth.
   const sceneMini = settings.tiltShift[settings.scene];
   const mini = story ? sceneMini * lerp(1, STORY_CLOSE_TILT, story.close) : sceneMini;
-  const stepped = settings.stopMotion && mini > 0 && !(story && story.close > 0.5);
+  const stepped = (settings.stopMotion && mini > 0 && !(story && story.close > 0.5)) || comicOnTwos(settings.post);
   const setBeats = stepped ? stepBeats(b, settings.bpm, STOP_MOTION_FPS) : b;
 
   // Lead dancer travels the route in every mode; in Story mode a shadow partner hunts and joins a duet.
@@ -540,7 +541,7 @@ function renderAt(b: number): void {
   // Update the built-in track structure indicator when synth is selected.
   if (musicChoice === 'synth') {
     const at = trackSectionAt(settings.track, b);
-    const text = `Đoạn ${at.index + 1}/${TRACKS[settings.track].sections.length}: ${at.section.name} (ô nhịp ${at.bar}/${at.bars})`;
+    const text = `Section ${at.index + 1}/${TRACKS[settings.track].sections.length}: ${at.section.name} (bar ${at.bar}/${at.bars})`;
     if (text !== lastSection) {
       lastSection = text;
       synthSectionEl.textContent = text;
@@ -599,7 +600,7 @@ function showQuality(): void {
   const pct = Math.round(gov.scale * 100);
   const fps = Math.round(1000 / Math.max(1, gov.frameMs));
   const size = lastBacking.replace('x', ' × ');
-  $('qualityInfo').textContent = `Đang dựng ${size} px (${pct}%) · khoảng ${fps} khung/giây`;
+  $('qualityInfo').textContent = `Rendering ${size} px (${pct}%) · about ${fps} fps`;
 }
 
 async function finishRecording(): Promise<void> {
@@ -609,9 +610,9 @@ async function finishRecording(): Promise<void> {
   try {
     const { blob, ext } = await rec.stop();
     downloadBlob(blob, `${name}.${ext}`);
-    setStatus(`Đã ghi xong, ${(blob.size / 1e6).toFixed(1)} MB.`);
+    setStatus(`Recording saved, ${(blob.size / 1e6).toFixed(1)} MB.`);
   } catch (err) {
-    setStatus(errorText(err, 'Ghi video thất bại.'), true);
+    setStatus(errorText(err, 'Recording failed.'), true);
   } finally {
     setLocked(false);
     syncControls();
@@ -638,11 +639,11 @@ async function startRecord(): Promise<void> {
       name: `dolly-swing-${settings.scene}-${settings.bpm}bpm-${settings.aspect.replace(':', 'x')}`,
     };
     setLocked(true);
-    setStatus(`Đang ghi ${settings.recordBeats} nhịp${withAudio ? ' kèm nhạc' : ''}...`);
+    setStatus(`Recording ${settings.recordBeats} beats${withAudio ? ' with music' : ''}...`);
   } catch (err) {
     gov.setRecording(false);
     layout();
-    setStatus(errorText(err, 'Không bắt đầu ghi được.'), true);
+    setStatus(errorText(err, 'Could not start recording.'), true);
   }
 }
 
@@ -694,7 +695,7 @@ function showDirector(cam: CameraAdjust, dir: DirectorShot): void {
   if (now - lastDirectorUi < DIRECTOR_UI_MS) return;
   lastDirectorUi = now;
   showCamera(cam);
-  const text = `Đang quay: ${dir.treatment.name}. Vị trí chỉnh tay chạy theo máy; tắt đạo diễn để tự chỉnh.`;
+  const text = `Now shooting: ${dir.treatment.name}. The manual sliders follow the camera; turn the director off to drive yourself.`;
   if (text !== lastDirectorText) {
     lastDirectorText = text;
     $('directorInfo').textContent = text;
@@ -729,14 +730,14 @@ function syncControls(): void {
     showCamera(cam);
     lastDirectorText = '';
     $('directorInfo').textContent =
-      'Máy tự đổi góc theo nhạc: góc thấp, từ trên cao, đẩy vào, trượt ngang, lệch điểm tụ.';
+      'The camera changes angle with the music: low angle, high angle, push in, slide, off-centre vanishing point.';
   }
   lockCameraSliders();
-  setRange('vertigoBeats', s.vertigoBeats, `${s.vertigoBeats} nhịp`);
-  setRange('rollDeg', s.rollDeg, s.rollDeg > 0 ? `±${s.rollDeg}°` : 'tắt');
-  setRange('punch', s.punch, s.punch > 0 ? `${Math.round(s.punch * 100)}%` : 'tắt');
+  setRange('vertigoBeats', s.vertigoBeats, `${s.vertigoBeats} beats`);
+  setRange('rollDeg', s.rollDeg, s.rollDeg > 0 ? `±${s.rollDeg}°` : 'off');
+  setRange('punch', s.punch, s.punch > 0 ? `${Math.round(s.punch * 100)}%` : 'off');
   const mini = s.tiltShift[s.scene];
-  setRange('tiltShift', mini, mini > 0 ? `${Math.round(mini * 100)}%` : 'tắt');
+  setRange('tiltShift', mini, mini > 0 ? `${Math.round(mini * 100)}%` : 'off');
   $<HTMLInputElement>('stopMotion').checked = s.stopMotion;
   $('stopMotionWrap').classList.toggle('hidden', mini <= 0);
   const high = Boolean(def.highAngle) && s.highAngle[s.scene];
@@ -754,10 +755,10 @@ function syncControls(): void {
   $('partnerWrap').classList.toggle('hidden', !isStory);
   $('vertigoWrap').classList.toggle('hidden', isSwing);
   $('modeHint').textContent = isStory
-    ? 'Vòng truyện 64 nhịp (4 hồi): từ toàn cảnh tiến sát vào vũ công đang di chuyển, cái bóng đuổi kịp nhảy đôi kèm xoay zolly, rồi tan vào đêm.'
+    ? 'A 64-beat story in 4 acts: from the wide shot in close on the moving dancer, a shadow catches up for a duet with a zolly roll, then it all fades into the night.'
     : isVertigo
-      ? 'Camera trượt bám theo vũ công đang bước nhảy dọc cảnh; chủ thể giữ nguyên cỡ trong khi hậu cảnh co giãn.'
-      : 'Giống clip gốc: phẳng và phối cảnh rộng theo nhịp, có vũ công di chuyển trong không gian.';
+      ? 'The camera tracks the dancer along the set; the subject keeps its size while the background stretches.'
+      : 'The original cut: flat to wide perspective on every beat, with the dancer moving through the space.';
   if (!isStory) actCard.classList.add('hidden');
 
   $('manualOut').textContent = `${Math.round(Number(manual.value) * 100)}%`;
@@ -786,13 +787,13 @@ function syncControls(): void {
   $<HTMLSelectElement>('track').value = s.track;
   $<HTMLSelectElement>('stems').value = s.stems;
   const t = TRACKS[s.track];
-  $('trackInfo').textContent = `${t.genre}, ${t.beats / 4} ô nhịp, hợp nhất quanh ${t.suggestedBpm} BPM.`;
+  $('trackInfo').textContent = `${t.genre}, ${t.beats / 4} bars, best around ${t.suggestedBpm} BPM.`;
   $('songInfo').textContent = songText;
-  $('pick').textContent = songText ? 'Đổi bài' : 'Chọn bài';
+  $('pick').textContent = songText ? 'Change track' : 'Pick a track';
   $('modeMove').setAttribute('aria-pressed', String(dragMode === 'move'));
   $('modeTurn').setAttribute('aria-pressed', String(dragMode === 'turn'));
   playBtn.dataset.state = playing ? 'playing' : 'paused';
-  playBtn.setAttribute('aria-label', playing ? 'Dừng' : 'Chạy');
+  playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
   $('bpmBadge').textContent = String(s.bpm);
   paintRanges(document);
   manualWrap.classList.toggle('hidden', playing);
@@ -811,7 +812,7 @@ function tap(): void {
     const offset = (((pos - settings.syncMs / 1000) % len) + len) % len;
     music.setSongGrid({ bpm: settings.bpm, offset });
   }
-  setStatus(`Nhịp gõ: ${bpm} BPM`);
+  setStatus(`Tapped: ${bpm} BPM`);
 }
 
 function bindCamera(): void {
@@ -865,7 +866,7 @@ function bindMusic(): void {
     if (!isStems(stemsSel.value)) return;
     update({ stems: stemsSel.value });
     music.setStems(stemsSel.value);
-    setStatus(stemsSel.value === 'beat' ? 'Chỉ phát phần beat.' : 'Phát cả bài.');
+    setStatus(stemsSel.value === 'beat' ? 'Drums only.' : 'Full mix.');
   });
   musicFile.addEventListener('change', () => {
     const file = musicFile.files?.[0];
@@ -954,7 +955,7 @@ function bind(): void {
       recording = null;
       rec.stop().catch(() => undefined);
       setLocked(false);
-      setStatus('Đã huỷ ghi vì tab bị ẩn. Giữ tab mở trong lúc ghi.', true);
+      setStatus('Recording cancelled because the tab was hidden. Keep the tab open while recording.', true);
     }
   });
   window.addEventListener('keydown', (e) => {
@@ -978,7 +979,7 @@ bind();
 syncControls();
 layout();
 unlockAudioOnce();
-setStatus('Chạm vào hình hoặc bấm nút bất kỳ để bật nhạc.');
+setStatus('Tap the picture or press any key to start the music.');
 requestAnimationFrame((now) => {
   lastFrame = now;
   frame(now);

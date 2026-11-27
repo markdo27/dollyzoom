@@ -18,10 +18,10 @@ export function pickMimeType(isSupported: (t: string) => boolean, withAudio = fa
 }
 
 export function startRecording(canvas: HTMLCanvasElement, fps: number, audio: MediaStream | null = null): Recording {
-  if (typeof MediaRecorder === 'undefined') throw new Error('Trình duyệt này không ghi video được (thiếu MediaRecorder).');
+  if (typeof MediaRecorder === 'undefined') throw new Error('This browser cannot record video (no MediaRecorder).');
   const audioTracks = audio?.getAudioTracks() ?? [];
   const mimeType = pickMimeType((t) => MediaRecorder.isTypeSupported(t), audioTracks.length > 0);
-  if (!mimeType) throw new Error('Trình duyệt này không hỗ trợ ghi video.');
+  if (!mimeType) throw new Error('This browser does not support video recording.');
   const video = canvas.captureStream(fps);
   const stream = new MediaStream([...video.getVideoTracks(), ...audioTracks]);
   // Only the canvas track belongs to us; the audio track keeps feeding the speakers.
@@ -31,7 +31,7 @@ export function startRecording(canvas: HTMLCanvasElement, fps: number, audio: Me
     recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 12_000_000, audioBitsPerSecond: 192_000 });
   } catch (err) {
     release();
-    throw err instanceof Error ? err : new Error('Không khởi động được bộ ghi video.');
+    throw err instanceof Error ? err : new Error('Could not start the video recorder.');
   }
   const type = mimeType.split(';')[0];
   const ext = type === 'video/mp4' ? 'mp4' : 'webm';
@@ -50,8 +50,8 @@ export function startRecording(canvas: HTMLCanvasElement, fps: number, audio: Me
         const finish = (): void => {
           release();
           const blob = new Blob(chunks, { type });
-          if (failed) reject(new Error('Ghi video bị lỗi giữa chừng.'));
-          else if (blob.size === 0) reject(new Error('Video ghi ra bị rỗng. Đợi cảnh chạy vài giây rồi ghi lại.'));
+          if (failed) reject(new Error('Recording failed part way through.'));
+          else if (blob.size === 0) reject(new Error('The recording came out empty. Let the scene run a few seconds, then record again.'));
           else resolve({ blob, ext });
         };
         if (recorder.state === 'inactive') {

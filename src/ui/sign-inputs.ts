@@ -7,7 +7,7 @@ export interface SignInputs {
   setDisabled(disabled: boolean): void;
 }
 
-const SLOT_NAMES = ['Biển 1 (đỏ)', 'Biển 2 (vàng)', 'Biển 3 (nhấn)', 'Biển 4'];
+const SLOT_NAMES = ['Sign 1 (red)', 'Sign 2 (yellow)', 'Sign 3 (accent)', 'Sign 4'];
 /** Typing waits this long before the canvas text is redrawn and the settings saved. */
 const TYPE_DELAY_MS = 160;
 
@@ -21,11 +21,11 @@ export function createSignInputs(root: HTMLElement, onChange: (signs: string[]) 
   for (let k = 0; k < SIGN_SLOTS; k++) {
     const label = document.createElement('label');
     label.className = 'field';
-    label.textContent = SLOT_NAMES[k] ?? `Biển ${k + 1}`;
+    label.textContent = SLOT_NAMES[k] ?? `Sign ${k + 1}`;
     const input = document.createElement('input');
     input.type = 'text';
     input.maxLength = SIGN_MAX_CHARS * 2;
-    input.placeholder = 'Để trống = biển tắt đèn';
+    input.placeholder = 'Leave empty to switch the sign off';
     input.autocomplete = 'off';
     input.spellcheck = false;
     input.addEventListener('input', emit);
@@ -36,7 +36,7 @@ export function createSignInputs(root: HTMLElement, onChange: (signs: string[]) 
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.className = 'wide';
-  reset.textContent = 'Tên mặc định';
+  reset.textContent = 'Default names';
   reset.addEventListener('click', () => {
     window.clearTimeout(timer);
     onChange([...DEFAULT_SIGNS]);

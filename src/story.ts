@@ -38,7 +38,7 @@ const STORY_PUNCH = 0.6;
 const BAR_BEATS = 4;
 
 /** Act titles, Vietnamese, shown over the picture. */
-export const ACT_TITLES = ['Một mình giữa đêm', 'Có ai nhảy theo sau', 'Nhảy đôi', 'Tan vào đêm'] as const;
+export const ACT_TITLES = ['Alone at night', 'Someone follows', 'The duet', 'Into the night'] as const;
 
 const smooth = (t: number): number => {
   const k = Math.min(1, Math.max(0, t));

@@ -18,7 +18,7 @@ export interface Mover {
   readonly trip: TrainTrip;
   /** Length behind the nose, metres (for clip planes). */
   readonly length: number;
-  /** Checkbox label, Vietnamese. */
+  /** Checkbox label, English. */
   readonly label: string;
 }
 

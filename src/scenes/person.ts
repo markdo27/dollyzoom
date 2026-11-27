@@ -1,14 +1,15 @@
 // A flat-shaded rigged dancer: feet on the ground, facing +z when yaw = 0, about 1.78 m tall.
 // Driven by Performer (route placement, heading, dance pose, foot targets) via two-bone leg IK.
 // Several costumes share one skeleton (src/scenes/dancers/rig.ts): the original coat-and-fedora
-// figure plus more detailed variants, each with its own secondary motion. The shadow role is the
-// darker silhouette partner for the 4-act story duet and can wear any variant.
+// figure plus more detailed variants (The Rat among them), each with its own secondary motion.
+// The shadow role is the darker silhouette partner for the 4-act story duet and can wear any variant.
 import type * as THREE from 'three';
 import type { BuiltPart } from '../builder';
 import type { Performer } from '../performer';
 import { dressAndroid } from './dancers/android';
 import { dressClassic } from './dancers/classic';
 import { dressDiva } from './dancers/diva';
+import { dressRat } from './dancers/rat';
 import { createSkeleton, makeHang, poseSkeleton, speedOf, SpinMeter, type Dress, type Motion, type PersonRole } from './dancers/rig';
 import { dressStreet } from './dancers/street';
 import { dressSuit } from './dancers/suit';
@@ -24,16 +25,17 @@ export interface PersonRig {
   apply(p: Performer, groundY: number, beats: number): void;
 }
 
-export type DancerId = 'classic' | 'diva' | 'street' | 'android' | 'suit';
+export type DancerId = 'classic' | 'diva' | 'street' | 'android' | 'suit' | 'rat';
 
-export const DANCER_IDS: readonly DancerId[] = ['classic', 'diva', 'street', 'android', 'suit'];
+export const DANCER_IDS: readonly DancerId[] = ['classic', 'diva', 'street', 'android', 'suit', 'rat'];
 
 export const DANCER_NAMES: Record<DancerId, string> = {
-  classic: 'Quý ông áo khoác (gốc)',
-  diva: 'Nữ hoàng váy xoè',
-  street: 'Dân chơi hip-hop',
-  android: 'Người máy thành phố',
-  suit: 'Quý ông tuxedo',
+  classic: 'Gent in a coat (original)',
+  diva: 'Diva in a flared skirt',
+  street: 'Hip-hop kid',
+  android: 'City android',
+  suit: 'Tuxedo gent',
+  rat: 'The Rat (warehouse raver)',
 };
 
 export const DEFAULT_DANCER: DancerId = 'classic';
@@ -44,6 +46,7 @@ const DRESSES: Record<DancerId, Dress> = {
   street: dressStreet,
   android: dressAndroid,
   suit: dressSuit,
+  rat: dressRat,
 };
 
 export function isDancerId(v: unknown): v is DancerId {

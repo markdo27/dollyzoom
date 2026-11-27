@@ -33,7 +33,7 @@ const NOIR_COLORS: Readonly<Record<PaletteKey, number>> = {
 export const PALETTES: readonly Palette[] = [
   {
     id: 'metro',
-    name: 'Metro tím',
+    name: 'Metro violet',
     line: 0x1d2126,
     colors: {
       wall: 0xe4e7f1, tile: 0xdde1ee, tileAlt: 0xb4b0a6, floor: 0xa3b7cc, slab: 0x3a3e43,
@@ -46,7 +46,7 @@ export const PALETTES: readonly Palette[] = [
   },
   {
     id: 'blueprint',
-    name: 'Bản vẽ xanh',
+    name: 'Blueprint',
     line: 0x13222b,
     colors: {
       wall: 0xaacdcc, tile: 0xa3c8c8, tileAlt: 0x9bc2c4, floor: 0x9dc3c6, slab: 0x3f98c9,
@@ -59,7 +59,7 @@ export const PALETTES: readonly Palette[] = [
   },
   {
     id: 'ink',
-    name: 'Giấy mực',
+    name: 'Ink on paper',
     line: 0x111111,
     colors: {
       wall: 0xf2eee4, tile: 0xefeadf, tileAlt: 0xe2dccd, floor: 0xebe6da, slab: 0x111111,
@@ -73,7 +73,7 @@ export const PALETTES: readonly Palette[] = [
   {
     // Black and white with hard contrast; picking it also turns on the film look.
     id: 'noir',
-    name: 'Noir (đen trắng, hạt phim)',
+    name: 'Noir (black and white, film grain)',
     line: 0x050505,
     colors: NOIR_COLORS,
     film: true,
@@ -81,7 +81,7 @@ export const PALETTES: readonly Palette[] = [
   {
     // The same film, with one colour left alive: the dancer's scarf, the neon, the exit signs.
     id: 'noir-red',
-    name: 'Noir đỏ (một điểm màu)',
+    name: 'Noir Red (one spot colour)',
     line: 0x050505,
     colors: { ...NOIR_COLORS, signal: 0xe0141e },
     film: true,

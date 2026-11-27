@@ -276,7 +276,7 @@ export function createMusicEngine(): MusicEngine {
       })
       .catch((err: unknown) => {
         if (err instanceof SupersededError || gen !== generation) return;
-        throw new Error(`Không tạo được nhạc: ${err instanceof Error ? err.message : String(err)}`);
+        throw new Error(`Could not build the music: ${err instanceof Error ? err.message : String(err)}`);
       });
     latest = p;
     return p;
@@ -404,7 +404,7 @@ export function createMusicEngine(): MusicEngine {
       await settleLatest();
     },
     async setTrack(nextTrack, nextStems) {
-      if (!isTrackId(nextTrack)) throw new Error(`Không có bài "${String(nextTrack)}".`);
+      if (!isTrackId(nextTrack)) throw new Error(`No track called "${String(nextTrack)}".`);
       if (nextStems !== undefined && isStems(nextStems)) applyStems(nextStems);
       if (nextTrack === track && song?.track === track) return;
       track = nextTrack;
@@ -420,17 +420,17 @@ export function createMusicEngine(): MusicEngine {
     stems: () => stems,
     isRendering: () => renderer?.busy() ?? false,
     async useFile(file) {
-      if (file.size > MAX_SONG_MB * 1024 * 1024) throw new Error(`File nhạc quá lớn (trên ${MAX_SONG_MB} MB).`);
+      if (file.size > MAX_SONG_MB * 1024 * 1024) throw new Error(`The music file is too large (over ${MAX_SONG_MB} MB).`);
       const c = await ensure();
       let decoded: AudioBuffer;
       try {
         decoded = await c.decodeAudioData(await file.arrayBuffer());
       } catch {
-        throw new Error('Không đọc được file này. Thử MP3, M4A, WAV hoặc OGG.');
+        throw new Error('Could not read this file. Try MP3, M4A, WAV or OGG.');
       }
       const channels = Array.from({ length: Math.min(2, decoded.numberOfChannels) }, (_, i) => decoded.getChannelData(i));
       const grid = detectBeats(channels, decoded.sampleRate);
-      if (!grid) throw new Error('Bài quá ngắn hoặc quá nhỏ tiếng để bắt nhịp.');
+      if (!grid) throw new Error('The track is too short or too quiet to find the beat.');
       cancelFade();
       cancelRetempo();
       stopFile();
@@ -449,7 +449,7 @@ export function createMusicEngine(): MusicEngine {
     },
     restoreFile(saved) {
       const data = saved as unknown as FileSongData;
-      if (!data?.buffer) throw new Error('Không bật lại được bài của bạn.');
+      if (!data?.buffer) throw new Error('Could not restart your track.');
       cancelFade();
       cancelRetempo();
       stopFile();

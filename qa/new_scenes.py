@@ -27,7 +27,7 @@ async def main():
         await pg.reload()
         await pg.wait_for_timeout(800)
 
-        noir_red = await pg.evaluate("[...document.querySelectorAll('#palette option')].find(o => o.text.startsWith('Noir đỏ')).value")
+        noir_red = await pg.evaluate("[...document.querySelectorAll('#palette option')].find(o => o.text.startsWith('Noir Red')).value")
 
         # 1. NY Alley: Metro colour (flat & wide), Noir Red (flat, wide & high angle).
         await pg.click('#play')  # pause

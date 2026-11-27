@@ -1,9 +1,14 @@
-// Beat-locked dance routines for the travelling figure: five distinct 32-beat styles (each four
+// Beat-locked dance routines for the travelling figure: six distinct 32-beat styles (each four
 // 8-beat moves) ranging from understated Noir Groove and Lo-fi Walk to Hip-hop Pop-lock, the
-// original Upbeat Hop and a 90s Berlin warehouse techno stomp. Pure numbers only; src/performer.ts places the figure and its feet, and
-// src/scenes/person.ts turns the result into joint rotations.
+// original Upbeat Hop, a 90s Berlin warehouse techno stomp and the Rat Shuffle (src/dance-rat.ts).
+// Pure numbers only; src/performer.ts places the figure and its feet, and src/scenes/person.ts
+// turns the result into joint rotations.
+import { STEP, hit, lerp, smooth, snap } from './dance-math';
+import { RAT_MOVES, RAT_PACE, RAT_PULSE } from './dance-rat';
 
-export type DanceStyle = 'cool' | 'chill' | 'street' | 'upbeat' | 'techno';
+export { STEP } from './dance-math';
+
+export type DanceStyle = 'cool' | 'chill' | 'street' | 'upbeat' | 'techno' | 'rat';
 
 export interface DanceStyleInfo {
   readonly id: DanceStyle;
@@ -11,11 +16,12 @@ export interface DanceStyleInfo {
 }
 
 export const DANCE_STYLES: readonly DanceStyleInfo[] = [
-  { id: 'cool', name: 'Lạnh lùng (Noir Groove)' },
-  { id: 'chill', name: 'Lắc lư nhẹ (Lo-fi Walk)' },
+  { id: 'cool', name: 'Cool (Noir Groove)' },
+  { id: 'chill', name: 'Easy sway (Lo-fi Walk)' },
   { id: 'street', name: 'Hip-hop / Pop-lock' },
-  { id: 'upbeat', name: 'Tưng bừng (Nhảy bật)' },
-  { id: 'techno', name: 'Techno Berlin (old school)' },
+  { id: 'upbeat', name: 'Upbeat (Bounce)' },
+  { id: 'techno', name: 'Berlin Techno (old school)' },
+  { id: 'rat', name: 'Rat Shuffle (6 a.m. rave)' },
 ];
 
 export const DANCE_STYLE_IDS: readonly DanceStyle[] = DANCE_STYLES.map((s) => s.id);
@@ -52,34 +58,15 @@ export const MOVE_BEATS = 8;
 export const ROUTINE_BEATS = MOVE_BEATS * 4;
 /** Beats spent blending into the next move. */
 const BLEND_BEATS = 0.5;
-/** Ground covered on a plain walking beat, metres. */
-export const STEP = 0.7;
 const SWAY_MOVE = 2;
 const SPIN_MOVE = 3;
 /** Beats the figure takes to turn toward the audience and back, either side of move 2. */
 const FACE_BEATS = 1;
 
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-const smooth = (t: number): number => t * t * (3 - 2 * t);
-
-/** 1 on the beat, 0 half way between beats. */
-function hit(phase: number): number {
-  const c = (1 + Math.cos(2 * Math.PI * phase)) / 2;
-  return c * c;
-}
-
-/** Share of a beat a snap takes to reach full strength: fast enough to read as a hit, never a one-frame pop. */
-const SNAP_ATTACK = 0.07;
-
-/** Sharper snap that locks hard on the beat for pop-lock/street styles; continuous at the beat line. */
-function snap(phase: number): number {
-  if (phase < SNAP_ATTACK) return smooth(phase / SNAP_ATTACK);
-  return Math.exp(-7.4 * (phase - SNAP_ATTACK));
-}
-
 const ARM_REST: ArmPose = { swing: 0.12, lift: 0.1, elbow: 0.25 };
 
-type MoveFn = (beat: number, phase: number) => DancePose;
+/** One 8-beat move: the pose at a whole beat inside the routine and the 0..1 phase within it. */
+export type MoveFn = (beat: number, phase: number) => DancePose;
 
 interface StyleSpec {
   readonly moves: readonly [MoveFn, MoveFn, MoveFn, MoveFn];
@@ -488,6 +475,13 @@ const STYLES: Readonly<Record<DanceStyle, StyleSpec>> = {
     pace: TECHNO_PACE,
     pulse: [0.7, 0.7, 0.5, 0.8],
     spinQuarters: 0,
+    faceAudience: true,
+  },
+  rat: {
+    moves: RAT_MOVES,
+    pace: RAT_PACE,
+    pulse: RAT_PULSE,
+    spinQuarters: 4,
     faceAudience: true,
   },
 };

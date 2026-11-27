@@ -1,5 +1,5 @@
-// three.js side: renderer, camera, the current scene, its mover, travelling dancers, noir
-// depth haze and atmospheric light beams/rain, plus colour application.
+// three.js side: renderer, camera, the current scene, its mover, travelling dancers, depth haze,
+// atmospheric light beams/rain, cinematic stage light (src/lighting.ts), plus colour application.
 import * as THREE from 'three';
 import type { CameraPose } from './camera-math';
 import type { ResolvedColors } from './palette';
@@ -12,6 +12,7 @@ import { createPostChain, postActive } from './post';
 import type { PostSettings } from './post-settings';
 import { hazeUniforms } from './haze';
 import { createAtmosphere, type Atmosphere } from './atmosphere';
+import { createStageLights, type StageLights } from './lighting';
 
 export interface CastFrame {
   readonly lead: Performer | null;
@@ -59,6 +60,10 @@ export interface SceneView {
 const VIEW_AXIS = new THREE.Vector3(0, 0, 1);
 /** Depth haze on colour palettes when the colour grade is on (noir gets the full 1). */
 const COLOUR_HAZE = 0.55;
+/** Aerial perspective from the cinematic light on colour palettes: haze share at full strength. */
+const CINE_HAZE = 0.26;
+/** How far the colour-palette haze lifts from the dark key toward the floor tone (distant air). */
+const CINE_AIR_LIFT = 0.35;
 
 function disposeObject(obj: THREE.Object3D): void {
   obj.traverse((o) => {
@@ -92,6 +97,11 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
   let lead: PersonRig | null = null;
   let follower: PersonRig | null = null;
   let atmosphere: Atmosphere | null = null;
+  let stage: StageLights | null = null;
+  let leadSpot: { x: number; z: number } | null = null;
+  let castGroundY = 0;
+  const hazeDark = new THREE.Color();
+  const hazeAir = new THREE.Color();
   let sceneDepth = 80;
   /** Groups added straight to the scene (rig limbs hang below these). */
   let roots: THREE.Object3D[] = [];
@@ -118,8 +128,11 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       part.lineMaterial.color.setHex(c.line, THREE.SRGBColorSpace);
     }
     background.setHex(c.colors.dark, THREE.SRGBColorSpace);
-    hazeUniforms.hazeColor.value.setHex(c.colors.dark, THREE.SRGBColorSpace);
+    hazeDark.setHex(c.colors.dark, THREE.SRGBColorSpace);
+    hazeAir.setHex(c.colors.floor, THREE.SRGBColorSpace).lerp(hazeDark, 1 - CINE_AIR_LIFT);
+    hazeUniforms.hazeColor.value.copy(hazeDark);
     signage?.setColors(c);
+    stage?.setColors(c);
   };
 
   const clear = (): void => {
@@ -128,6 +141,8 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     if (lead) disposeObject(lead.root);
     if (follower) disposeObject(follower.root);
     atmosphere?.dispose();
+    stage?.dispose();
+    stage = null;
     signage?.dispose();
     signage = null;
     roots = [];
@@ -156,6 +171,8 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       lead.root.visible = false;
       follower.root.visible = false;
       atmosphere = createAtmosphere(def);
+      stage = createStageLights(def);
+      leadSpot = null;
       sceneDepth = Math.max(40, Math.abs(def.bounds[5] - def.bounds[4]));
       const solids = mover ? [statics, mover] : [statics];
       parts = [...solids, ...lead.parts, ...follower.parts];
@@ -163,7 +180,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       filmKeys = def.filmKeys;
       signage = createSignage(def.signs ?? []);
       signage.setTexts(signTexts);
-      roots = [...solids.map((s) => s.group), lead.root, follower.root, atmosphere.group, signage.group];
+      roots = [...solids.map((s) => s.group), lead.root, follower.root, atmosphere.group, stage.group, signage.group];
       for (const r of roots) scene.add(r);
       if (lastColors) setColors(lastColors);
     },
@@ -198,6 +215,8 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       if (z !== null) mover.group.position.z = z;
     },
     setCast({ lead: leadP, follower: followerP, groundY, beats }) {
+      leadSpot = leadP ? { x: leadP.x, z: leadP.z } : null;
+      castGroundY = groundY;
       if (lead) {
         lead.root.visible = leadP !== null;
         if (leadP) lead.apply(leadP, groundY, beats);
@@ -229,13 +248,17 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       // (and on colour palettes when the Post Process grade is on). Above 1 the fog slider pulls
       // the mist closer instead of overshooting its colour.
       const fog = fx.post?.fog ?? 1;
-      const hazeBase = Math.max(noir, fx.post?.colour ? COLOUR_HAZE : 0);
+      const cine = Math.min(1, Math.max(0, fx.post?.cine ?? 0));
+      const hazeBase = Math.max(noir, fx.post?.colour ? COLOUR_HAZE : cine * CINE_HAZE);
+      // Colour palettes thin toward a lighter air tone instead of sinking into the dark key.
+      hazeUniforms.hazeColor.value.copy(hazeDark).lerp(hazeAir, cine * (1 - noir));
       const closer = fog > 1 ? 1 / (1 + (fog - 1) * 1.3) : 1;
       hazeUniforms.hazeAmount.value = hazeBase * Math.min(1, fog);
       hazeUniforms.hazeAimZ.value = aimZ;
       hazeUniforms.hazeNear.value = Math.min(14, sceneDepth * 0.1) * closer;
       hazeUniforms.hazeFar.value = Math.min(125, sceneDepth * 0.78) * closer;
-      atmosphere?.update({ noir, selectiveColor, beats: fx.beats ?? 0, aimZ, fog });
+      atmosphere?.update({ noir, cine, selectiveColor, beats: fx.beats ?? 0, aimZ, fog });
+      stage?.update({ cine, noir, aimZ, lead: leadSpot, groundY: castGroundY });
       signage?.update(fx.beats ?? 0);
 
       const look = { tiltShift: fx.tiltShift ?? 0, noir, echo: fx.echo ?? 0, selectiveColor, post: fx.post };

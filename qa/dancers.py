@@ -13,7 +13,7 @@ OUT = Path(__file__).parent / 'out' / 'dancers'
 OUT.mkdir(parents=True, exist_ok=True)
 ARGS = ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required',
         '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']
-VARIANTS = ['classic', 'diva', 'street', 'android', 'suit']
+VARIANTS = ['classic', 'diva', 'street', 'android', 'suit', 'rat']
 
 SHOTS = [
     ('grid_metro', 'palette=metro', (1600, 1500)),

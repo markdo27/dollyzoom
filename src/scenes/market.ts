@@ -28,7 +28,7 @@ const POLE_Z0 = -6; // first pole; any nearer and its lamp floods the frame
 const POLE_STEP = 15;
 const FACADES: readonly PaletteKey[] = ['wall', 'tile', 'glass', 'tileAlt', 'rail', 'wall'];
 // Nothing big in a near-black key (ink blots in noir) or in sign/yellow (they bloom in noir).
-// Red (signal) stays rare: it is the one live colour in Noir đỏ.
+// Red (signal) stays rare: it is the one live colour in Noir Red.
 const BOARDS: readonly PaletteKey[] = ['yellow', 'pillar', 'trainBody', 'glass', 'tile'];
 const TARPS: readonly (readonly [PaletteKey, PaletteKey])[] = [
   ['signal', 'pillar'],
@@ -559,7 +559,7 @@ const MARKET_SIGNS: readonly SignSpot[] = [
 
 export const market: SceneDef = {
   id: 'market',
-  name: 'Chợ đêm Sài Gòn',
+  name: 'Saigon Night Market',
   bounds: [-(FRONT + DEEP), FRONT + DEEP, -2, 30, -LEN - 8, 0],
   signs: MARKET_SIGNS,
   build: buildMarket,
@@ -582,12 +582,12 @@ export const market: SceneDef = {
   lights: marketLights(),
   // Film palettes: the lane is packed with bare bulbs, lit windows and a wide red gate, all close
   // to the long lens. At full value they bloom into one white smear (and a flat crimson band in
-  // Noir đỏ), so they burn a little lower here. White lights still clear the bloom threshold;
+  // Noir Red), so they burn a little lower here. White lights still clear the bloom threshold;
   // the yellow and sign keys (wares, boards, stools) drop just under it.
   filmKeys: { light: 0.7, yellow: 0.74, sign: 0.68, signal: 0.42 },
   highAngle: { lift: 2.8, frame: 1.34, vy: 0.86, spread: 0.75 },
   mover: {
-    label: 'Xe máy chạy qua',
+    label: 'A motorbike rides past',
     build: buildScooter,
     length: 2,
     trip: { tripBeats: 16, farZ: -80, stopZ: -22, goneZ: 24 },

@@ -6,22 +6,23 @@ import { ACID } from './track-acid';
 import { EBM } from './track-ebm';
 import { INDUSTRIAL } from './track-industrial';
 import { NOIR } from './track-noir';
+import { ROLLING } from './track-rolling';
 import { TECHNO } from './track-techno';
 import type { TrackModule, TrackSection } from './track-types';
 
 export type { TrackSection } from './track-types';
 export type { StereoData, TrackLayers } from './master';
 
-export type TrackId = 'synthwave' | 'acid' | 'noir' | 'techno' | 'ebm' | 'industrial';
+export type TrackId = 'synthwave' | 'acid' | 'noir' | 'techno' | 'ebm' | 'industrial' | 'rolling';
 export type Stems = 'full' | 'beat';
 
-export const TRACK_IDS: readonly TrackId[] = ['synthwave', 'acid', 'noir', 'techno', 'ebm', 'industrial'];
+export const TRACK_IDS: readonly TrackId[] = ['synthwave', 'acid', 'noir', 'techno', 'ebm', 'industrial', 'rolling'];
 export const DEFAULT_TRACK: TrackId = 'synthwave';
 export const DEFAULT_STEMS: Stems = 'full';
 
 export interface TrackInfo {
   readonly id: TrackId;
-  /** Vietnamese UI label. */
+  /** English UI label. */
   readonly name: string;
   readonly genre: string;
   readonly beats: number;
@@ -29,7 +30,7 @@ export interface TrackInfo {
   readonly suggestedBpm: number;
 }
 
-const MODULES: Record<TrackId, TrackModule> = { synthwave: SYNTHWAVE, acid: ACID, noir: NOIR, techno: TECHNO, ebm: EBM, industrial: INDUSTRIAL };
+const MODULES: Record<TrackId, TrackModule> = { synthwave: SYNTHWAVE, acid: ACID, noir: NOIR, techno: TECHNO, ebm: EBM, industrial: INDUSTRIAL, rolling: ROLLING };
 
 const info = (id: TrackId, name: string, genre: string, suggestedBpm: number): TrackInfo => ({
   id,
@@ -41,12 +42,13 @@ const info = (id: TrackId, name: string, genre: string, suggestedBpm: number): T
 });
 
 export const TRACKS: Record<TrackId, TrackInfo> = {
-  synthwave: info('synthwave', 'Synthwave tối (gốc)', 'Dark synthwave', 90),
+  synthwave: info('synthwave', 'Dark Synthwave (original)', 'Dark synthwave', 90),
   acid: info('acid', 'Acid 303', 'Acid house / techno', 126),
-  noir: info('noir', 'Noir trip-hop', 'Trip-hop / noir jazz', 120),
-  techno: info('techno', 'Techno kho hàng', 'Dark warehouse techno', 132),
-  ebm: info('ebm', 'EBM 1988', 'EBM / industrial cuối thập niên 80', 122),
-  industrial: info('industrial', 'Industrial Berlin 1992', 'Industrial techno đầu thập niên 90', 138),
+  noir: info('noir', 'Noir Trip-Hop', 'Trip-hop / noir jazz', 120),
+  techno: info('techno', 'Warehouse Techno', 'Dark warehouse techno', 132),
+  ebm: info('ebm', 'EBM 1988', 'Late-80s EBM / industrial', 122),
+  industrial: info('industrial', 'Industrial Berlin 1992', 'Early-90s industrial techno', 138),
+  rolling: info('rolling', 'Rolling Techno', 'Hypnotic peak-time techno', 136),
 };
 
 export function isTrackId(v: unknown): v is TrackId {

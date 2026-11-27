@@ -8,6 +8,9 @@
 //   asks for it) with film halation, grain, scratches, gate flicker, vignette, split tone,
 //   paper texture, lens fringing, motion trails, the twisted beat ghost (noirEchoAt) and
 //   optional selective crimson for Noir Red.
+// - Cinematic light (src/post-cine.ts): anamorphic streaks and a soft flare on bright practicals,
+//   plus a filmic tone curve with a slight black lift where no grade runs.
+// - Comic Print (optional, src/post-comic.ts): halftone, cel bands, ink outlines and hatching.
 // - Ink bleed (optional): the graded frame printed as ink soaking into paper.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -21,6 +24,8 @@ import { BLEED_SHADER, BLUR_SHADER, ECHO_ZOOM_MIN, GRADE_SHADER, INK_SHADER } fr
 import { DEFAULT_POST, TONES, type PostSettings } from './post-settings';
 import { BLOOM_RADIUS, BLOOM_STRENGTH, BLOOM_THRESHOLD, bloomResponse, shoulderKnee } from './post-curves';
 import { bakeNoiseTile, NOISE_TILE } from './noise-tex';
+import { CinePass } from './post-cine';
+import { COMIC_SHADER } from './post-comic';
 
 export interface PostLook {
   /** Tilt-shift miniature, 0..1. */
@@ -43,7 +48,8 @@ export interface PostChain {
 
 /** True when the frame needs the composer at all; otherwise the plain antialiased path runs. */
 export function postActive(look: PostLook): boolean {
-  return look.tiltShift > 0 || look.noir > 0 || look.post?.colour === true;
+  const p = look.post;
+  return look.tiltShift > 0 || look.noir > 0 || p?.colour === true || (p?.cine ?? 0) > 0 || (p?.comic ?? 0) > 0;
 }
 
 /** Extra saturation and contrast at full strength. */
@@ -60,6 +66,14 @@ const INK_REACH = { min: 10, max: 52 } as const;
 const INK_BOIL_FRAMES = 6;
 const PAPER = new THREE.Vector3(0.93, 0.9, 0.83);
 const INK = new THREE.Vector3(0.07, 0.065, 0.08);
+/** Cinematic light at full strength: streak gain and flare glow gain. */
+const CINE_STREAK = 0.55;
+const CINE_GLOW = 0.32;
+/** Where the film grade runs, its own bloom and halation already glow: the cine flare backs off. */
+const GRADED_STREAK_KEEP = 0.6;
+const GRADED_GLOW_KEEP = 0.3;
+/** Under Comic Print the film grain and scratches mostly go: the outline pass would ink them. */
+const COMIC_GRAIN_KEEP = 0.25;
 
 const unit = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 
@@ -88,11 +102,15 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
   const grade = new ShaderPass(GRADE_SHADER);
   const ink = new ShaderPass(INK_SHADER);
   const bleed = new ShaderPass(BLEED_SHADER);
-  for (const pass of [renderPass, across, down, bloom, new OutputPass(), trails, grade, ink, bleed]) composer.addPass(pass);
+  const cine = new CinePass();
+  const comic = new ShaderPass(COMIC_SHADER);
+  // Cine reads the raw lamps before bloom, so the noir halos never feed its streaks.
+  const passes = [renderPass, across, down, cine, bloom, new OutputPass(), trails, grade, comic, ink, bleed];
+  for (const pass of passes) composer.addPass(pass);
   // Baked lazily: the plain colour path never pays for it.
   let noise: THREE.DataTexture | null = null;
   let frame = 0;
-  const resPasses = [across, down, grade, ink, bleed];
+  const resPasses = [across, down, grade, comic, ink, bleed];
   const toneHigh = new THREE.Vector3();
   const toneShadow = new THREE.Vector3();
 
@@ -108,7 +126,7 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
       const graded = p.colour ? 1 : n;
       if (!noise) {
         noise = makeNoiseTexture();
-        for (const pass of [grade, ink, bleed]) pass.uniforms.tNoise.value = noise;
+        for (const pass of [grade, comic, ink, bleed]) pass.uniforms.tNoise.value = noise;
       }
       renderPass.scene = scene;
       renderPass.camera = camera;
@@ -129,6 +147,22 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
       bloom.radius = glow.radius;
       bloom.threshold = glow.threshold;
       bloomKnee.value = glow.knee;
+
+      // Streaks and flares on every look; the tone curve only where no grade already shapes tone.
+      const c = unit(p.cine);
+      cine.enabled = c > 0;
+      cine.setLevels({
+        streak: CINE_STREAK * c * (1 - (1 - GRADED_STREAK_KEEP) * graded),
+        glow: CINE_GLOW * c * (1 - (1 - GRADED_GLOW_KEEP) * graded),
+        tone: c * (1 - graded),
+      });
+
+      const comicAmount = unit(p.comic);
+      comic.enabled = comicAmount > 0;
+      comic.uniforms.amount.value = comicAmount;
+      comic.uniforms.mono.value = n;
+      comic.uniforms.dotSize.value = p.comicDot;
+      const grainKeep = 1 - (1 - COMIC_GRAIN_KEEP) * comicAmount;
 
       trails.enabled = graded > 0 && p.trails > 0.01;
       trails.uniforms.damp.value = p.trails * graded;
@@ -152,8 +186,8 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
       u.saturation.value = p.saturation;
       u.vignette.value = p.vignette;
       u.flicker.value = p.flicker;
-      u.scratches.value = p.scratches;
-      u.grain.value = p.grain;
+      u.scratches.value = p.scratches * grainKeep;
+      u.grain.value = p.grain * grainKeep;
       u.grainSize.value = p.grainSize;
       u.paper.value = p.texture;
       u.aberration.value = p.aberration;
@@ -186,7 +220,7 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
     dispose() {
       composer.dispose();
       target.dispose();
-      for (const pass of [across, down, bloom, trails, grade, ink, bleed]) pass.dispose();
+      for (const pass of [across, down, bloom, cine, trails, grade, comic, ink, bleed]) pass.dispose();
       noise?.dispose();
     },
   };

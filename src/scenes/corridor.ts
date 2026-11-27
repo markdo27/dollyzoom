@@ -199,7 +199,7 @@ const CORRIDOR_SIGNS: readonly SignSpot[] = [
 
 export const corridor: SceneDef = {
   id: 'corridor',
-  name: 'Hành lang',
+  name: 'Corridor',
   bounds: [-OUT, OUT, BELOW, ABOVE, -LEN - 0.4, 0],
   signs: CORRIDOR_SIGNS,
   build: buildCorridor,
@@ -221,7 +221,7 @@ export const corridor: SceneDef = {
   followerLane: -0.45,
   lights: CORRIDOR_LIGHTS,
   mover: {
-    label: 'Robot giao hàng chạy qua',
+    label: 'A delivery robot rolls past',
     build: buildRobot,
     length: 0.85,
     trip: { tripBeats: 16, farZ: -62, stopZ: -14, goneZ: 12 },

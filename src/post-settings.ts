@@ -1,16 +1,17 @@
-// Post Process settings: the film grade, bloom, fog, grain, texture and the optional ink bleed.
+// Post Process settings: cinematic light, the film grade, bloom, fog, grain, texture and the
+// optional ink bleed and Comic Print looks.
 // Kept apart from settings.ts so the grade can grow without crowding the main settings.
 
 export type ToneId = 'neutral' | 'sepia' | 'selenium' | 'cyano' | 'teal-orange' | 'gold';
 export const TONE_IDS: readonly ToneId[] = ['neutral', 'sepia', 'selenium', 'cyano', 'teal-orange', 'gold'];
 
 export const TONE_NAMES: Readonly<Record<ToneId, string>> = {
-  neutral: 'Trung tính',
+  neutral: 'Neutral',
   sepia: 'Sepia',
-  selenium: 'Selenium (tím lạnh)',
-  cyano: 'Cyanotype (xanh)',
-  'teal-orange': 'Teal & cam',
-  gold: 'Vàng đồng',
+  selenium: 'Selenium (cool violet)',
+  cyano: 'Cyanotype (blue)',
+  'teal-orange': 'Teal & orange',
+  gold: 'Gold',
 };
 
 type Rgb = readonly [number, number, number];
@@ -56,6 +57,17 @@ export interface PostSettings {
   readonly ink: number;
   /** How far the ink travels into the paper, 0..1. */
   readonly inkSpread: number;
+  /**
+   * Cinematic light, 0 = the original flat frame .. 1: light pools under lamps, shafts, a follow
+   * spot and backlight on the dancer, depth haze, lamp streaks and glow, a filmic tone curve.
+   */
+  readonly cine: number;
+  /** Comic Print look, 0 = off .. 1: halftone screens, cel bands, ink outlines, hatching, paper. */
+  readonly comic: number;
+  /** Halftone dot cell size in pixels at 1080p. */
+  readonly comicDot: number;
+  /** Comic Print animates on twos: the set and dancers hold every other frame (12 fps). */
+  readonly comicTwos: boolean;
 }
 
 export const DEFAULT_POST: PostSettings = {
@@ -77,6 +89,10 @@ export const DEFAULT_POST: PostSettings = {
   aberration: 0,
   ink: 0,
   inkSpread: 0.5,
+  cine: 1,
+  comic: 0,
+  comicDot: 7,
+  comicTwos: true,
 };
 
 type NumericKey = { [K in keyof PostSettings]: PostSettings[K] extends number ? K : never }[keyof PostSettings];
@@ -100,6 +116,9 @@ export const POST_RANGES: Readonly<Record<NumericKey, { readonly min: number; re
   aberration: { min: 0, max: 1, step: 0.05 },
   ink: { min: 0, max: 1, step: 0.05 },
   inkSpread: { min: 0, max: 1, step: 0.05 },
+  cine: { min: 0, max: 1, step: 0.05 },
+  comic: { min: 0, max: 1, step: 0.05 },
+  comicDot: { min: 3, max: 16, step: 0.5 },
 };
 
 export const NUMERIC_POST_KEYS = Object.keys(POST_RANGES) as NumericKey[];
@@ -117,6 +136,7 @@ export function sanitizePost(raw: unknown): PostSettings {
   return {
     ...nums,
     colour: typeof r.colour === 'boolean' ? r.colour : DEFAULT_POST.colour,
+    comicTwos: typeof r.comicTwos === 'boolean' ? r.comicTwos : DEFAULT_POST.comicTwos,
     tone: TONE_IDS.includes(r.tone as ToneId) ? (r.tone as ToneId) : DEFAULT_POST.tone,
   };
 }
@@ -129,33 +149,43 @@ export interface PostPreset {
 
 /** One click looks. Each starts from the defaults, so a preset never inherits a stray slider. */
 export const POST_PRESETS: readonly PostPreset[] = [
-  { id: 'default', name: 'Mặc định (film noir)', values: {} },
+  { id: 'default', name: 'Default (film noir)', values: {} },
   {
     id: 'silver',
-    name: 'Bạc 35mm sạch',
+    name: 'Clean 35mm silver',
     values: { grain: 0.55, grainSize: 1.1, scratches: 0.3, flicker: 0.4, contrast: 1.15, bloom: 0.8, trails: 0.6 },
   },
   {
     id: 'old-reel',
-    name: 'Cuộn phim cũ (sepia)',
+    name: 'Old reel (sepia)',
     values: { tone: 'sepia', toneAmount: 0.85, grain: 1.6, grainSize: 2, scratches: 2, flicker: 2, texture: 0.55, vignette: 1.5, contrast: 1.2 },
   },
   {
     id: 'ink',
-    name: 'Mực loang (ink bleed)',
+    name: 'Ink bleed',
     values: { ink: 1, inkSpread: 0.6, texture: 0.6, grain: 0.5, scratches: 0, flicker: 0.3, trails: 0.55, bloom: 0.4, fog: 0.7 },
   },
   {
     id: 'cyan-dream',
-    name: 'Cyanotype mơ',
+    name: 'Cyanotype dream',
     values: { tone: 'cyano', toneAmount: 0.9, bloom: 1.5, fog: 1.4, grain: 0.8, aberration: 0.35, contrast: 0.85 },
   },
   {
     id: 'neon-haze',
-    name: 'Neon sương (cả bảng màu)',
+    name: 'Neon haze (colour palettes too)',
     values: { colour: true, bloom: 1.6, fog: 1.4, grain: 0.6, scratches: 0, flicker: 0.2, trails: 0.5, saturation: 1.2, aberration: 0.3, contrast: 0.9 },
   },
+  {
+    id: 'comic',
+    name: 'Comic Print',
+    values: { comic: 1, comicDot: 7, comicTwos: true, trails: 0.3, scratches: 0, flicker: 0, grain: 0.3, vignette: 0.6, bloom: 0.8 },
+  },
 ];
+
+/** True when the set and dancers should step on twos (hold every other frame) for Comic Print. */
+export function comicOnTwos(post: PostSettings): boolean {
+  return post.comic > 0 && post.comicTwos;
+}
 
 export function applyPreset(id: string): PostSettings {
   const preset = POST_PRESETS.find((p) => p.id === id);

@@ -80,9 +80,9 @@ const MARKET_RULES: Record<string, SectionRule> = {
 export const LEVELS: readonly LevelDef[] = [
   {
     id: 'pho-dem',
-    name: 'Phố đêm',
-    blurb: 'Synthwave chậm trên con phố noir. Gõ theo phách, nhịp đôi ở đoạn êm.',
-    difficulty: 'Dễ',
+    name: 'Night Street',
+    blurb: 'Slow synthwave on a noir street. Hit the beat, doubles in the quiet bars.',
+    difficulty: 'Easy',
     scene: 'street',
     track: 'synthwave',
     stems: 'full',
@@ -100,9 +100,9 @@ export const LEVELS: readonly LevelDef[] = [
   },
   {
     id: 'cho-dem',
-    name: 'Chợ đêm',
-    blurb: 'Trip-hop noir giữa chợ đêm Sài Gòn mưa. Nhịp lẻ rải đều, giữ combo tới cuối.',
-    difficulty: 'Vừa',
+    name: 'Night Market',
+    blurb: 'Noir trip-hop in a rainy Saigon night market. Off-beats all through, hold the streak to the end.',
+    difficulty: 'Medium',
     scene: 'market',
     track: 'noir',
     stems: 'full',
@@ -120,9 +120,9 @@ export const LEVELS: readonly LevelDef[] = [
   },
   {
     id: 'hem-acid',
-    name: 'Hẻm acid',
-    blurb: 'Acid 303 dồn dập trong con hẻm đỏ. Có nhịp lẻ (giữa hai phách).',
-    difficulty: 'Khó',
+    name: 'Acid Alley',
+    blurb: 'Relentless 303 acid in a red alley. Off-beats between the beats.',
+    difficulty: 'Hard',
     // Changing this one field (e.g. to a newer scene id) is all it takes to move the level.
     scene: 'alley',
     track: 'acid',

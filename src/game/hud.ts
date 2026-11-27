@@ -12,10 +12,10 @@ const TARGET_AT = 0.12;
 const DOT_POOL = 40;
 const MISS_FLASH_MS = 240;
 /** The count-in word that lands on the first beat of play. */
-export const GO_TEXT = 'Vào!';
+export const GO_TEXT = 'Go!';
 const COUNT_PULSE_MS = 260;
 
-export const JUDGEMENT_TEXT: Readonly<Record<Judgement, string>> = { perfect: 'Hoàn hảo', good: 'Tốt', miss: 'Trượt' };
+export const JUDGEMENT_TEXT: Readonly<Record<Judgement, string>> = { perfect: 'Perfect', good: 'Good', miss: 'Miss' };
 
 export interface HudFrame {
   readonly beat: number;
@@ -48,7 +48,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '
 
 /** What the count-in shows at beat `b`: 4, 3, 2, 1, then "Vào!" for a moment, then nothing. */
 export function countInText(b: number, countIn: number): string {
-  if (b < 0) return 'Sẵn sàng';
+  if (b < 0) return 'Ready';
   if (b < countIn) return String(countIn - Math.floor(b));
   return b < countIn + 0.75 ? GO_TEXT : '';
 }
@@ -78,7 +78,7 @@ function buildDom(viewport: HTMLElement, onQuit: () => void) {
   const popText = el('span', 'dz-pop-text');
   const popOff = el('span', 'dz-pop-off');
   pop.append(popText, popOff);
-  const quit = el('button', 'dz-quit', 'Thoát (Esc)');
+  const quit = el('button', 'dz-quit', 'Quit (Esc)');
   quit.type = 'button';
   quit.addEventListener('click', onQuit);
   root.append(top, bar, count, pop, lane, quit);
@@ -169,10 +169,10 @@ export function createHud(viewport: HTMLElement, onQuit: () => void): Hud {
       setCount(text);
     },
     update(f) {
-      if (f.score !== lastScore) d.score.textContent = (lastScore = f.score).toLocaleString('vi-VN');
+      if (f.score !== lastScore) d.score.textContent = (lastScore = f.score).toLocaleString('en-US');
       if (f.combo !== lastCombo) {
         lastCombo = f.combo;
-        d.combo.textContent = f.combo > 1 ? `Chuỗi ${f.combo}${f.multiplier > 1 ? ` · x${f.multiplier}` : ''}` : '';
+        d.combo.textContent = f.combo > 1 ? `Streak ${f.combo}${f.multiplier > 1 ? ` · x${f.multiplier}` : ''}` : '';
         d.combo.dataset.tier = String(f.multiplier - 1);
       }
       const accPct = Math.round(f.accuracy * 100);
@@ -185,7 +185,7 @@ export function createHud(viewport: HTMLElement, onQuit: () => void): Hud {
     pop(j, offsetMs) {
       d.popText.textContent = JUDGEMENT_TEXT[j];
       d.popOff.textContent =
-        offsetMs === null || j === 'perfect' ? '' : `${offsetMs < 0 ? 'sớm' : 'trễ'} ${Math.abs(Math.round(offsetMs))} ms`;
+        offsetMs === null || j === 'perfect' ? '' : `${offsetMs < 0 ? 'early' : 'late'} ${Math.abs(Math.round(offsetMs))} ms`;
       d.pop.className = `dz-pop ${j}`;
       d.pop.getAnimations().forEach((a) => a.cancel());
       d.pop.animate(

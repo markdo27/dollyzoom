@@ -242,7 +242,7 @@ const STATION_SIGNS: readonly SignSpot[] = [
 
 export const station: SceneDef = {
   id: 'station',
-  name: 'Ga tàu điện ngầm',
+  name: 'Subway Station',
   bounds: [LEFT - 0.2, RIGHT, BELOW, ABOVE, -L - 0.4, 0],
   signs: STATION_SIGNS,
   build: buildStation,
@@ -263,7 +263,7 @@ export const station: SceneDef = {
   followerLane: -0.25,
   lights: STATION_LIGHTS,
   mover: {
-    label: 'Tàu vào ga rồi chạy qua',
+    label: 'A train pulls in and passes',
     build: buildTrain,
     length: 70,
     trip: { tripBeats: 24, farZ: -95, stopZ: -24, goneZ: 80 },

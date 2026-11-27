@@ -40,7 +40,7 @@ PROBE = """(secs) => new Promise((done) => {
 
 # Palette option text -> label; indices are read from the (hidden) select so a reorder cannot break it.
 LOOKS = [('colour', lambda name: not name.startswith('Noir')), ('noir', lambda name: name.startswith('Noir (')),
-         ('noir-red', lambda name: name.startswith('Noir đỏ'))]
+         ('noir-red', lambda name: name.startswith('Noir Red'))]
 
 
 def stats(t, bt):

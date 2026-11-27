@@ -190,3 +190,74 @@ describe('Berlin techno style', () => {
     }
   });
 });
+
+describe('Rat Shuffle style', () => {
+  const at = (move: number, beat: number, phase: number): DancePose => danceAt(move * MOVE_BEATS + beat + phase, 'rat');
+  const STEP_BEATS = 1 / 240;
+
+  test('is offered as a style but is not the first (default) one', () => {
+    expect(DANCE_STYLE_IDS).toContain('rat');
+    expect(DANCE_STYLE_IDS[0]).not.toBe('rat');
+  });
+
+  test('moves continuously everywhere, across move boundaries and the routine wrap', () => {
+    for (let b = STEP_BEATS; b < ROUTINE_BEATS * 2; b += 0.05) {
+      const a = values(danceAt(b - STEP_BEATS, 'rat'));
+      values(danceAt(b + STEP_BEATS, 'rat')).forEach((v, i) => expect(Math.abs(v - a[i]), `beat ${b} value ${i}`).toBeLessThan(0.1));
+    }
+    for (let m = 1; m <= 4; m++) {
+      const edge = m * MOVE_BEATS;
+      const a = values(danceAt(edge - STEP_BEATS, 'rat'));
+      values(danceAt(edge + STEP_BEATS, 'rat')).forEach((v, i) => expect(Math.abs(v - a[i]), `move edge ${m} value ${i}`).toBeLessThan(0.02));
+    }
+  });
+
+  test('stays grounded, low and inside a sensible range', () => {
+    for (let b = 0; b < ROUTINE_BEATS; b += 0.05) {
+      const p = danceAt(b, 'rat');
+      expect(p.hop).toBe(0);
+      expect(p.drop).toBeGreaterThan(0.03);
+      expect(p.drop).toBeLessThan(0.15);
+    }
+  });
+
+  test('travels more than techno but less than upbeat', () => {
+    expect(routineTravel('rat')).toBeGreaterThan(routineTravel('techno'));
+    expect(routineTravel('rat')).toBeLessThan(routineTravel('upbeat'));
+  });
+
+  test('scurries in double time: knees hit on the kick and on the off-beat', () => {
+    const onKick = at(0, 2, 0.035).drop;
+    const offBeat = at(0, 2, 0.535).drop;
+    const between = at(0, 2, 0.3).drop;
+    expect(Math.abs(onKick - offBeat)).toBeLessThan(0.01);
+    expect(onKick).toBeGreaterThan(between + 0.03);
+  });
+
+  test('holds the paws up at the chest during the twitch move', () => {
+    for (let beat = 0; beat < MOVE_BEATS - 1; beat++) {
+      const p = at(1, beat, 0.3);
+      expect(p.left.lift + p.left.elbow).toBeGreaterThan(1.7);
+      expect(p.right.lift + p.right.elbow).toBeGreaterThan(1.7);
+    }
+  });
+
+  test('freezes dead still on the last beat of each bar', () => {
+    for (const bar of [0, 4]) {
+      // Sample inside the hold, before the let-go and before the blend into the next move.
+      const a = values(at(2, bar + 3, 0.2));
+      const b = values(at(2, bar + 3, 0.45));
+      a.forEach((v, i) => expect(Math.abs(v - b[i]), `bar ${bar} value ${i}`).toBeLessThan(1e-9));
+    }
+    // Outside the freeze the head keeps bobbing.
+    expect(Math.abs(at(2, 1, 0.0).nod - at(2, 1, 0.5).nod)).toBeGreaterThan(0.1);
+  });
+
+  test('crouches lowest and spins a full turn in the last move', () => {
+    const crouch = Math.min(...[0, 1, 2, 3, 4, 5, 6].map((b) => at(3, b, 0.5).drop));
+    const scurry = Math.max(...[0, 1, 2, 3, 4, 5, 6].map((b) => at(0, b, 0.5).drop));
+    expect(crouch).toBeGreaterThan(scurry);
+    expect(turnAt(MOVE_BEATS * 3 + 7.999, 'rat')).toBeCloseTo(Math.PI * 2, 2);
+    expect(turnAt(MOVE_BEATS + 3, 'rat')).toBe(0);
+  });
+});

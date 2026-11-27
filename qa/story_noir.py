@@ -43,7 +43,7 @@ async def main():
         await pg.wait_for_timeout(800)
 
         noir_val = await pg.evaluate("[...document.querySelectorAll('#palette option')].find(o => o.text.startsWith('Noir (')).value")
-        noir_red_val = await pg.evaluate("[...document.querySelectorAll('#palette option')].find(o => o.text.startsWith('Noir đỏ')).value")
+        noir_red_val = await pg.evaluate("[...document.querySelectorAll('#palette option')].find(o => o.text.startsWith('Noir Red')).value")
 
         # 1. Rooftop showcase: Colour, classic Noir, Noir Red, High Angle (wide & flat).
         await pg.click('#play')  # pause -> manual mix

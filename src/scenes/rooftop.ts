@@ -269,7 +269,7 @@ const ROOFTOP_SIGNS: readonly SignSpot[] = [
 
 export const rooftop: SceneDef = {
   id: 'rooftop',
-  name: 'Sân thượng mưa đêm',
+  name: 'Rainy Night Rooftop',
   bounds: [-46, 46, DROP, 48, -SKY_LEN, 0],
   signs: ROOFTOP_SIGNS,
   build: buildRooftop,
@@ -292,7 +292,7 @@ export const rooftop: SceneDef = {
   lights: ROOFTOP_LIGHTS,
   highAngle: { lift: 3.0, frame: 1.38, vy: 0.85, spread: 0.8 },
   mover: {
-    label: 'Trực thăng tuần tra',
+    label: 'A patrol helicopter',
     build: buildHelicopter,
     length: 9,
     trip: { tripBeats: 24, farZ: -150, stopZ: -24, goneZ: 34 },

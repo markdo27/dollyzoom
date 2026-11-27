@@ -17,9 +17,9 @@ function text<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, value:
 
 function bestLine(level: LevelDef, p: Progress): string {
   const best = p.best[level.id];
-  if (!best) return 'Chưa chơi';
-  const cleared = p.cleared.includes(level.id) ? ', đã qua' : '';
-  return `Kỷ lục: hạng ${best.grade}, ${best.score.toLocaleString('vi-VN')} điểm, ${pct(best.accuracy)}${cleared}`;
+  if (!best) return 'Not played yet';
+  const cleared = p.cleared.includes(level.id) ? ', cleared' : '';
+  return `Best: grade ${best.grade}, ${best.score.toLocaleString('en-US')} pts, ${pct(best.accuracy)}${cleared}`;
 }
 
 function card(level: LevelDef, prev: LevelDef | undefined, open: boolean, p: Progress, onStart: (id: string) => void): HTMLElement {
@@ -29,13 +29,13 @@ function card(level: LevelDef, prev: LevelDef | undefined, open: boolean, p: Pro
   const head = document.createElement('div');
   head.className = 'dz-level-head';
   head.append(text('strong', 'dz-level-name', level.name), text('span', 'dz-level-diff', level.difficulty));
-  const meta = `${SCENES[level.scene].name} · ${TRACKS[level.track].name} · ${level.bpm} BPM · ${level.chart.length} nốt`;
+  const meta = `${SCENES[level.scene].name} · ${TRACKS[level.track].name} · ${level.bpm} BPM · ${level.chart.length} notes`;
   box.append(head, text('p', 'hint', level.blurb), text('p', 'dz-level-meta', meta), text('p', 'dz-level-best', bestLine(level, p)));
   if (!open) {
-    box.append(text('p', 'dz-level-lock', `Khoá: qua màn ${prev?.name ?? 'trước'} để mở`));
+    box.append(text('p', 'dz-level-lock', `Locked: clear ${prev?.name ?? 'the previous level'} to unlock`));
     return box;
   }
-  const start = text('button', 'primary', 'Bắt đầu');
+  const start = text('button', 'primary', 'Start');
   start.type = 'button';
   start.dataset.ownAudio = '';
   start.dataset.start = level.id;
@@ -43,7 +43,7 @@ function card(level: LevelDef, prev: LevelDef | undefined, open: boolean, p: Pro
   // Pass mark and start button share a row, so a card stays short enough to fit a phone's gap.
   const foot = document.createElement('div');
   foot.className = 'dz-level-foot';
-  foot.append(text('p', 'hint', `Qua màn khi độ chính xác từ ${pct(level.pass)}.`), start);
+  foot.append(text('p', 'hint', `Clear it with ${pct(level.pass)} accuracy or more.`), start);
   box.append(foot);
   return box;
 }

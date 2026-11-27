@@ -195,14 +195,14 @@ export function createGame(host: GameHost): Game {
       unlocked: nextOpen && !isUnlocked(before, LEVEL_IDS, next.id) ? next.name : null,
       next: nextOpen ? next.name : null,
     });
-    host.status(result.passed ? `Qua màn ${r.level.name}!` : `Chưa qua màn ${r.level.name}.`);
+    host.status(result.passed ? `Cleared ${r.level.name}!` : `${r.level.name} not cleared.`);
   }
 
   async function start(id: string): Promise<void> {
     const level = levelById(id);
     if (!level || !isUnlocked(progress, LEVEL_IDS, id)) return;
     if (!session && !host.canStart()) {
-      host.status('Đang ghi video, ghi xong rồi hãy chơi.', true);
+      host.status('Recording in progress, play once it finishes.', true);
       return;
     }
     if (!session) session = { settings: host.settings(), song: host.song() };
@@ -215,19 +215,19 @@ export function createGame(host: GameHost): Game {
     lock(true);
     host.apply(levelPatch(level));
     hud.show(level.name);
-    hud.setLoading('Đang dựng nhạc...');
+    hud.setLoading('Building the music...');
     try {
       await host.startSong(() => token === gen);
     } catch (err) {
       if (token !== gen) return;
-      host.status(err instanceof Error ? err.message : 'Không phát được nhạc của màn.', true);
+      host.status(err instanceof Error ? err.message : 'Could not play the level music.', true);
       await quit();
       return;
     }
     if (token !== gen) return;
     run = newRun(level, host.settings());
     phase = 'playing';
-    host.status(`Đang chơi ${level.name}: gõ Space, F, J hoặc chạm vào hình đúng phách.`);
+    host.status(`Playing ${level.name}: press Space, F, J or tap the picture on the beat.`);
   }
 
   async function quit(): Promise<void> {
@@ -246,7 +246,7 @@ export function createGame(host: GameHost): Game {
     try {
       await host.restoreSong(back.song);
     } catch (err) {
-      host.status(err instanceof Error ? err.message : 'Không bật lại được nhạc.', true);
+      host.status(err instanceof Error ? err.message : 'Could not restart the music.', true);
     }
   }
 

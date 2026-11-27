@@ -241,7 +241,7 @@ const ALLEY_SIGNS: readonly SignSpot[] = [
 
 export const alley: SceneDef = {
   id: 'alley',
-  name: 'Hẻm New York',
+  name: 'New York Alley',
   bounds: [-(W + DEEP), W + DEEP, -2, 34, -LEN - 6, 0],
   signs: ALLEY_SIGNS,
   build: buildAlley,
@@ -264,7 +264,7 @@ export const alley: SceneDef = {
   lights: ALLEY_LIGHTS,
   highAngle: { lift: 2.8, frame: 1.32, vy: 0.86, spread: 0.75 },
   mover: {
-    label: 'Xe taxi chạy qua',
+    label: 'A taxi drives past',
     build: buildTaxi,
     length: 5,
     trip: { tripBeats: 20, farZ: -102, stopZ: -26, goneZ: 28 },

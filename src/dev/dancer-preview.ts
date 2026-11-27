@@ -1,9 +1,10 @@
 // Dev-only preview: every dancer variant in four poses (neutral, dance move, stride, spin) on a
 // small floor and backdrop, one cell per figure. Served by `npm run dev` at /qa/dancer_preview.html.
 // Query: palette=<id> role=lead|shadow only=<dancer> dist=<camera distance scale> yaw=<facing> anim=1
+// style=<dance style> poses every cell in that one style instead of the default mix.
 import * as THREE from 'three';
 import { PartBuilder, type BuiltPart } from '../builder';
-import { IDLE_POSE, type DanceStyle } from '../dance';
+import { DANCE_STYLE_IDS, IDLE_POSE, type DanceStyle } from '../dance';
 import { PALETTES, blendPalettes } from '../palette';
 import { performerAt, type Performer } from '../performer';
 import type { Route } from '../route';
@@ -17,6 +18,8 @@ const variants: readonly DancerId[] = isDancerId(only) ? [only] : DANCER_IDS;
 const dist = Number(q.get('dist') ?? '1') || 1;
 const facing = Number(q.get('yaw') ?? '0.45');
 const animate = q.get('anim') === '1';
+const styleParam = q.get('style');
+const forced = DANCE_STYLE_IDS.find((s) => s === styleParam);
 
 /** Walks toward +z (the camera) so route facing 0 looks at the viewer. */
 const ROUTE: Route = [[0, -500], [0, 500], [2, 500], [2, -500]];
@@ -34,10 +37,10 @@ interface PoseSpec {
 }
 
 const POSES: readonly PoseSpec[] = [
-  { label: 'Đứng yên', style: 'upbeat', beat: -1, runUp: 0, yaw: facing },
-  { label: 'Động tác nhảy', style: 'upbeat', beat: 9.0, runUp: 0, yaw: facing },
-  { label: 'Sải bước', style: 'chill', beat: 3.0, runUp: 0, yaw: facing + 0.7 },
-  { label: 'Xoay (giữa vòng)', style: 'upbeat', beat: 27.45, runUp: 2, yaw: facing },
+  { label: 'Standing still', style: forced ?? 'upbeat', beat: -1, runUp: 0, yaw: facing },
+  { label: 'Dance move', style: forced ?? 'upbeat', beat: 9.0, runUp: 0, yaw: facing },
+  { label: 'Stride', style: forced ?? 'chill', beat: 3.0, runUp: 0, yaw: facing + 0.7 },
+  { label: 'Spin (mid turn)', style: forced ?? 'upbeat', beat: 27.45, runUp: 2, yaw: facing },
 ];
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;

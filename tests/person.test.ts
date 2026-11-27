@@ -32,6 +32,7 @@ const EXTRA: Record<DancerId, readonly string[]> = {
   street: ['drawstringL', 'drawstringR', 'walletChain'],
   android: ['visorScanner', 'antenna'],
   suit: ['lapelL', 'lapelR', 'jacketQuarterL', 'jacketQuarterR'],
+  rat: ['ratHead', 'earL', 'earR', 'whiskers', 'tail0', 'tail1', 'tail7'],
 };
 
 const IDLE: Performer = {
@@ -64,7 +65,7 @@ function dance(rig: PersonRig, frames: number, style = DANCE_STYLE_IDS[0]): void
 }
 
 describe('dancer ids', () => {
-  test('lists every variant once with a Vietnamese name, classic is the default', () => {
+  test('lists every variant once with a name, classic is the default', () => {
     expect(DEFAULT_DANCER).toBe('classic');
     expect(new Set(DANCER_IDS).size).toBe(DANCER_IDS.length);
     expect(DANCER_IDS).toEqual(expect.arrayContaining(['classic', 'diva', 'street', 'android']));
@@ -143,5 +144,53 @@ describe.each(DANCER_IDS)('dancer %s', (id) => {
     expect(allFinite(shadow.root)).toBe(true);
     const keysOf = (rig: PersonRig): string[] => rig.parts.flatMap((p) => [...p.materials.keys()]).sort();
     if (id !== 'classic') expect(keysOf(shadow)).not.toEqual(keysOf(lead));
+  });
+});
+
+describe('The Rat', () => {
+  const TAIL = ['tail0', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6', 'tail7'];
+
+  test('is offered as a dancer but is not the default', () => {
+    expect(DANCER_IDS).toContain('rat');
+    expect(DEFAULT_DANCER).not.toBe('rat');
+    expect(DANCER_NAMES.rat).toMatch(/rat/i);
+  });
+
+  test('hangs a chain of tail segments, each one a child of the one before', () => {
+    const rig = buildPerson('lead', 'rat');
+    const links = TAIL.map((n) => rig.root.getObjectByName(n));
+    expect(links[0]?.parent?.name).toBe('pelvis');
+    for (let i = 1; i < links.length; i++) expect(links[i]?.parent).toBe(links[i - 1]);
+  });
+
+  test('the tail lags: the tip swings later than the root while dancing', () => {
+    const rig = buildPerson('lead', 'rat');
+    const root = rig.root.getObjectByName('tail0') as THREE.Object3D;
+    const tip = rig.root.getObjectByName('tail7') as THREE.Object3D;
+    const roots: number[] = [];
+    const tips: number[] = [];
+    for (let i = 0; i < 240; i++) {
+      const beats = i * FRAME * 2;
+      rig.apply(performerAt(beats, ROUTE, 0, 'rat'), 0, beats);
+      roots.push(root.rotation.y);
+      tips.push(tip.rotation.y);
+    }
+    expect(new Set(roots.map((v) => v.toFixed(3))).size).toBeGreaterThan(20);
+    expect(tips.every(Number.isFinite)).toBe(true);
+    // Rotations differ along the chain, so it bends rather than swinging as one stick.
+    expect(tips.some((v, i) => Math.abs(v - roots[i]) > 0.02)).toBe(true);
+  });
+
+  test('the tail droops toward the floor without passing through it', () => {
+    const rig = buildPerson('lead', 'rat');
+    const tip = rig.root.getObjectByName('tail7') as THREE.Object3D;
+    const world = new THREE.Vector3();
+    for (let beats = 0; beats < 32; beats += 0.25) {
+      rig.apply(performerAt(beats, ROUTE, 0, 'rat'), 0, beats);
+      rig.root.updateMatrixWorld(true);
+      tip.getWorldPosition(world);
+      expect(world.y, `beat ${beats}`).toBeGreaterThan(0.02);
+      expect(world.y, `beat ${beats}`).toBeLessThan(0.8);
+    }
   });
 });

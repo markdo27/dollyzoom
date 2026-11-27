@@ -49,9 +49,9 @@ export function passMeter(accuracy: number, passMark: number, passed: boolean): 
   const gap = passed ? acc - mark : Math.max(1, mark - acc);
   const text = passed
     ? gap > 0
-      ? `Cần ${mark}% để qua, bạn hơn ${gap}%.`
-      : `Cần ${mark}% để qua, bạn vừa chạm mốc.`
-    : `Cần ${mark}% để qua, còn thiếu ${gap}%.`;
+      ? `Needed ${mark}% to pass, you beat it by ${gap}%.`
+      : `Needed ${mark}% to pass, you hit it exactly.`
+    : `Needed ${mark}% to pass, ${gap}% short.`;
   return { accuracy: acc, passMark: mark, gap, passed, text };
 }
 
@@ -82,11 +82,11 @@ function meter(v: ResultView): HTMLElement {
   const m = passMeter(v.accuracy, v.passMark, v.passed);
   const box = document.createElement('div');
   box.className = `dz-res-meter ${m.passed ? 'pass' : 'fail'}`;
-  const head = row('Độ chính xác', `${m.accuracy}%`);
+  const head = row('Accuracy', `${m.accuracy}%`);
   const bar = document.createElement('div');
   bar.className = 'dz-res-bar';
   bar.setAttribute('role', 'img');
-  bar.setAttribute('aria-label', `Độ chính xác ${m.accuracy}%, mốc qua màn ${m.passMark}%`);
+  bar.setAttribute('aria-label', `Accuracy ${m.accuracy}%, pass mark ${m.passMark}%`);
   const fill = document.createElement('div');
   fill.className = 'dz-res-fill';
   fill.style.width = `${m.accuracy}%`;
@@ -106,9 +106,9 @@ function meter(v: ResultView): HTMLElement {
 }
 
 function verdict(v: ResultView): string {
-  if (!v.passed) return 'Chưa qua màn.';
-  if (v.unlocked) return `Qua màn! Đã mở khoá: ${v.unlocked}.`;
-  return 'Qua màn!';
+  if (!v.passed) return 'Not cleared.';
+  if (v.unlocked) return `Cleared! Unlocked: ${v.unlocked}.`;
+  return 'Cleared!';
 }
 
 export function createResults(a: ResultActions): Results {
@@ -116,7 +116,7 @@ export function createResults(a: ResultActions): Results {
   back.className = 'dz-results hidden';
   back.setAttribute('role', 'dialog');
   back.setAttribute('aria-modal', 'true');
-  back.setAttribute('aria-label', 'Kết quả');
+  back.setAttribute('aria-label', 'Results');
   const card = document.createElement('div');
   card.className = 'dz-res-card';
   back.append(card);
@@ -134,7 +134,7 @@ export function createResults(a: ResultActions): Results {
       name.textContent = v.levelName;
       const score = document.createElement('div');
       score.className = 'dz-res-score';
-      score.textContent = `${v.score.toLocaleString('vi-VN')} điểm${v.newBest ? ' · Kỷ lục mới' : ''}`;
+      score.textContent = `${v.score.toLocaleString('en-US')} pts${v.newBest ? ' · New best' : ''}`;
       const titles = document.createElement('div');
       titles.append(name, score);
       head.append(grade, titles);
@@ -144,17 +144,17 @@ export function createResults(a: ResultActions): Results {
       const stats = document.createElement('div');
       stats.className = 'dz-res-stats';
       stats.append(
-        row('Chuỗi dài nhất', String(v.maxCombo)),
-        row('Hoàn hảo', String(v.counts.perfect), 'perfect'),
-        row('Tốt', String(v.counts.good), 'good'),
-        row('Trượt', String(v.counts.miss), 'miss'),
+        row('Longest streak', String(v.maxCombo)),
+        row('Perfect', String(v.counts.perfect), 'perfect'),
+        row('Good', String(v.counts.good), 'good'),
+        row('Miss', String(v.counts.miss), 'miss'),
       );
       const actions = document.createElement('div');
       actions.className = 'dz-res-actions';
-      const retry = button('Chơi lại', 'primary', a.retry);
+      const retry = button('Play again', 'primary', a.retry);
       actions.append(retry);
-      if (v.next) actions.append(button(`Màn kế: ${v.next}`, '', a.next));
-      actions.append(button('Thoát', '', a.quit));
+      if (v.next) actions.append(button(`Next: ${v.next}`, '', a.next));
+      actions.append(button('Quit', '', a.quit));
       card.replaceChildren(head, msg, meter(v), stats, actions);
       back.classList.remove('hidden');
       retry.focus();

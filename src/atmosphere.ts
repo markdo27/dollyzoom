@@ -1,6 +1,6 @@
-// Noir atmospheric layer: volumetric light shafts from lamps/skylights/billboards and slanted
-// falling rain streaks for open-air sets. Shown only when the noir film look is active so the
-// plain flat-shaded colour palettes stay crisp and graphic.
+// Atmospheric layer: volumetric light shafts from lamps/skylights/billboards and slanted falling
+// rain streaks for open-air sets. Full strength in the noir film look; the cinematic light setting
+// also brings faint shafts to the colour palettes, while rain stays a noir-only effect.
 import * as THREE from 'three';
 import type { SceneDef } from './scenes/types';
 import { hash } from './scenes/hash';
@@ -11,6 +11,8 @@ export interface Atmosphere {
   readonly group: THREE.Group;
   update(opts: {
     readonly noir: number;
+    /** Cinematic light, 0..1: faint shafts on the colour palettes too. */
+    readonly cine?: number;
     readonly selectiveColor: boolean;
     readonly beats: number;
     readonly aimZ: number;
@@ -22,6 +24,8 @@ export interface Atmosphere {
 
 /** Share of a beat the shaft pulse takes to swell. */
 const PULSE_ATTACK = 0.06;
+/** Shaft strength the cinematic light gives the colour palettes, against 1 in noir. */
+const CINE_SHAFTS = 0.45;
 const RAIN_COUNT = 520;
 const RAIN_SPAN_X = 24;
 const RAIN_SPAN_Y = 20;
@@ -184,12 +188,13 @@ export function createAtmosphere(def: SceneDef): Atmosphere {
 
   return {
     group,
-    update({ noir, selectiveColor, beats, aimZ, fog = 1 }) {
+    update({ noir, cine = 0, selectiveColor, beats, aimZ, fog = 1 }) {
       const mist = fogResponse(fog);
       // The haze itself is driven from scene.ts; the fog curve only bends its ramp so the stretch
       // just behind the aim plane stays clearer as the slider climbs past 1.
       hazeUniforms.hazeClear.value = mist.hazeClear;
-      const on = noir > 0.001 && fog > 0.001;
+      const presence = Math.max(noir, cine * CINE_SHAFTS);
+      const on = presence > 0.001 && fog > 0.001;
       group.visible = on;
       if (!on) return;
       // Subtle breathing pulse locked to the beat so light shafts feel alive. A short attack
@@ -197,7 +202,7 @@ export function createAtmosphere(def: SceneDef): Atmosphere {
       const phase = beats - Math.floor(beats);
       const swell = phase < PULSE_ATTACK ? phase / PULSE_ATTACK : Math.exp(-5 * (phase - PULSE_ATTACK));
       const pulse = 1 + 0.14 * swell;
-      const shafts = noir * mist.shafts;
+      const shafts = presence * mist.shafts;
       if (beams.plainMat) {
         beams.plainMat.uniforms.uOpacity.value = 0.13 * shafts * pulse;
         beams.plainMat.uniforms.uAimZ.value = aimZ;
