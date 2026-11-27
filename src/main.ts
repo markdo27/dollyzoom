@@ -23,6 +23,7 @@ import { initTabs } from './ui/tabs';
 import { createPostPanel } from './ui/post-panel';
 import { createSignInputs } from './ui/sign-inputs';
 import { createGame, type SongSnapshot } from './game/game';
+import { revealLevels } from './game/menu';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -46,6 +47,8 @@ const musicFile = $<HTMLInputElement>('musicFile');
 const synthSectionEl = $('synthSection');
 
 const ROMAN = ['I / IV', 'II / IV', 'III / IV', 'IV / IV'] as const;
+/** Seconds the level's song takes to fade out under the results card. */
+const LEVEL_END_FADE = 1.2;
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** Blocked storage (sandboxed iframe, strict privacy) throws on access; the app runs without it. */
@@ -90,9 +93,16 @@ const game = createGame({
   apply: (patch) => update(patch, false),
   restore: (s) => update(s),
   clock: () => (playing ? (musicBeats() ?? beats) : beats),
-  song: (): SongSnapshot => ({ choice: musicChoice, playing }),
+  song: (): SongSnapshot => ({
+    choice: musicChoice,
+    playing,
+    file: musicChoice === 'file' ? music.fileSnapshot() : null,
+    text: songText,
+  }),
   startSong: (stillWanted) => startLevelSong(stillWanted),
   restoreSong: (prev) => restoreSong(prev),
+  fadeSong: () => music.fadeOut(LEVEL_END_FADE),
+  songPlaying: () => music.isPlaying(),
   canStart: () => recording === null,
   status: setStatus,
 });
@@ -162,6 +172,9 @@ async function ensureMusic(): Promise<void> {
 async function playMusicAt(b: number): Promise<void> {
   try {
     await ensureMusic();
+    // A level may have started while the song loaded (first tap on "Chơi", then "Bắt đầu"); it owns the
+    // music now, and playing from the stale beat `b` would jump its clock past the count-in.
+    if (game.active()) return;
     if (music.kind() !== 'none') await music.play(secondsFor(b));
   } catch (err) {
     setStatus(errorText(err, 'Không phát được nhạc.'), true);
@@ -174,6 +187,8 @@ function unlockAudioOnce(): void {
   const start = (e: Event): void => {
     // The game's buttons start their own song; starting the old one too would race it.
     if (e.target instanceof Element && e.target.closest('[data-own-audio]')) return;
+    // A level owns the music (it is silent on purpose behind the results card).
+    if (game.active()) return;
     if (musicChoice !== 'synth' || music.isPlaying() || !playing) {
       if (music.isPlaying() || musicChoice !== 'synth') events.forEach((n) => document.removeEventListener(n, start, true));
       return;
@@ -200,18 +215,26 @@ async function startLevelSong(stillWanted: () => boolean): Promise<void> {
   syncControls();
 }
 
-/** After a level: the music the user had, from beat 1. A file song was replaced and must be picked again. */
+/** After a level: the music the user had (their own song file too), from beat 1. Settings are already back. */
 async function restoreSong(prev: SongSnapshot): Promise<void> {
   beats = 0;
   lastBeat = -1;
   setPlaying(prev.playing, false);
-  musicChoice = prev.choice === 'none' ? 'none' : 'synth';
-  if (prev.choice === 'none') music.useNone();
-  else {
+  const file = prev.choice === 'file' ? prev.file : null;
+  if (file) {
+    music.restoreFile(file);
+    musicChoice = 'file';
+    songText = prev.text;
+  } else if (prev.choice === 'none') {
+    musicChoice = 'none';
+    music.useNone();
+  } else {
+    musicChoice = 'synth';
     await music.useSynth(settings.bpm, settings.track, settings.stems);
-    if (playing && musicChoice === 'synth') await music.play(secondsFor(0));
   }
-  setStatus(prev.choice === 'file' ? 'Đã thoát màn chơi. Chọn lại bài của bạn ở tab Nhạc.' : 'Đã thoát màn chơi.');
+  syncControls();
+  if (playing && musicChoice === music.kind() && musicChoice !== 'none') await music.play(secondsFor(0));
+  setStatus(prev.choice === 'file' && !file ? 'Đã thoát màn chơi. Chọn lại bài của bạn ở tab Nhạc.' : 'Đã thoát màn chơi.');
   syncControls();
 }
 
@@ -718,6 +741,8 @@ function bind(): void {
   });
   const panelEl = document.querySelector<HTMLElement>('.panel');
   if (panelEl) initTabs(panelEl);
+  // Runs after the tab bar's own reveal: on a phone, bring a playable level into the visible gap.
+  document.querySelector('.tabs [data-tab="play"]')?.addEventListener('click', () => revealLevels($('gameMenu')));
   const onRange = (id: string, key: keyof Settings): void => {
     $<HTMLInputElement>(id).addEventListener('input', (e) => update({ [key]: Number((e.target as HTMLInputElement).value) }));
   };

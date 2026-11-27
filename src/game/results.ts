@@ -30,7 +30,30 @@ export interface Results {
   isOpen(): boolean;
 }
 
-const pct = (v: number): string => `${Math.round(v * 100)}%`;
+export interface PassMeter {
+  /** Accuracy as a whole percent, rounded so it never reads as reaching a mark it missed. */
+  readonly accuracy: number;
+  readonly passMark: number;
+  /** Percentage points above the mark (passed) or still missing (failed, at least 1). */
+  readonly gap: number;
+  readonly passed: boolean;
+  readonly text: string;
+}
+
+/** Accuracy against the level's pass mark, in whole percent, for the results card. */
+export function passMeter(accuracy: number, passMark: number, passed: boolean): PassMeter {
+  const raw = Math.max(0, Math.min(1, accuracy)) * 100;
+  const mark = Math.round(passMark * 100);
+  // 59.6% must not show as 60% on a 60% mark it failed: round down when failed, never below the mark when passed.
+  const acc = passed ? Math.max(mark, Math.round(raw)) : Math.max(0, Math.min(mark - 1, Math.floor(raw)));
+  const gap = passed ? acc - mark : Math.max(1, mark - acc);
+  const text = passed
+    ? gap > 0
+      ? `Cần ${mark}% để qua, bạn hơn ${gap}%.`
+      : `Cần ${mark}% để qua, bạn vừa chạm mốc.`
+    : `Cần ${mark}% để qua, còn thiếu ${gap}%.`;
+  return { accuracy: acc, passMark: mark, gap, passed, text };
+}
 
 function row(label: string, value: string, cls = ''): HTMLElement {
   const r = document.createElement('div');
@@ -54,8 +77,36 @@ function button(text: string, cls: string, onClick: () => void): HTMLButtonEleme
   return b;
 }
 
+/** Accuracy bar with a tick at the pass mark: green past it, red short of it. */
+function meter(v: ResultView): HTMLElement {
+  const m = passMeter(v.accuracy, v.passMark, v.passed);
+  const box = document.createElement('div');
+  box.className = `dz-res-meter ${m.passed ? 'pass' : 'fail'}`;
+  const head = row('Độ chính xác', `${m.accuracy}%`);
+  const bar = document.createElement('div');
+  bar.className = 'dz-res-bar';
+  bar.setAttribute('role', 'img');
+  bar.setAttribute('aria-label', `Độ chính xác ${m.accuracy}%, mốc qua màn ${m.passMark}%`);
+  const fill = document.createElement('div');
+  fill.className = 'dz-res-fill';
+  fill.style.width = `${m.accuracy}%`;
+  const mark = document.createElement('div');
+  mark.className = 'dz-res-mark';
+  mark.style.left = `${m.passMark}%`;
+  const tag = document.createElement('span');
+  tag.className = 'dz-res-mark-tag';
+  tag.textContent = `${m.passMark}%`;
+  mark.append(tag);
+  bar.append(fill, mark);
+  const note = document.createElement('p');
+  note.className = 'dz-res-meter-note';
+  note.textContent = m.text;
+  box.append(head, bar, note);
+  return box;
+}
+
 function verdict(v: ResultView): string {
-  if (!v.passed) return `Chưa qua màn. Cần độ chính xác từ ${pct(v.passMark)}.`;
+  if (!v.passed) return 'Chưa qua màn.';
   if (v.unlocked) return `Qua màn! Đã mở khoá: ${v.unlocked}.`;
   return 'Qua màn!';
 }
@@ -93,7 +144,6 @@ export function createResults(a: ResultActions): Results {
       const stats = document.createElement('div');
       stats.className = 'dz-res-stats';
       stats.append(
-        row('Độ chính xác', pct(v.accuracy)),
         row('Chuỗi dài nhất', String(v.maxCombo)),
         row('Hoàn hảo', String(v.counts.perfect), 'perfect'),
         row('Tốt', String(v.counts.good), 'good'),
@@ -105,7 +155,7 @@ export function createResults(a: ResultActions): Results {
       actions.append(retry);
       if (v.next) actions.append(button(`Màn kế: ${v.next}`, '', a.next));
       actions.append(button('Thoát', '', a.quit));
-      card.replaceChildren(head, msg, stats, actions);
+      card.replaceChildren(head, msg, meter(v), stats, actions);
       back.classList.remove('hidden');
       retry.focus();
     },

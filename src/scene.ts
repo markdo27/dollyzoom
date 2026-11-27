@@ -100,10 +100,21 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
   let signage: Signage | null = null;
   let signTexts: readonly string[] = [];
 
+  /** The scene's own parts (set and mover), which take the scene's film key scale. */
+  let sceneParts = new Set<BuiltPart>();
+  let filmKeys: SceneDef['filmKeys'] = undefined;
+  /** Noir strength the film key scale was last applied at. */
+  let filmApplied = 0;
+
   const setColors = (c: ResolvedColors): void => {
     lastColors = c;
     for (const part of parts) {
-      for (const [key, mat] of part.materials) mat.color.setHex(c.colors[key], THREE.SRGBColorSpace);
+      const keys = sceneParts.has(part) ? filmKeys : undefined;
+      for (const [key, mat] of part.materials) {
+        mat.color.setHex(c.colors[key], THREE.SRGBColorSpace);
+        const k = keys?.[key];
+        if (k !== undefined && filmApplied > 0) mat.color.multiplyScalar(1 + (k - 1) * filmApplied);
+      }
       part.lineMaterial.color.setHex(c.line, THREE.SRGBColorSpace);
     }
     background.setHex(c.colors.dark, THREE.SRGBColorSpace);
@@ -121,6 +132,8 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     signage = null;
     roots = [];
     parts = [];
+    sceneParts = new Set();
+    filmKeys = undefined;
     mover = null;
     lead = null;
     follower = null;
@@ -146,6 +159,8 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       sceneDepth = Math.max(40, Math.abs(def.bounds[5] - def.bounds[4]));
       const solids = mover ? [statics, mover] : [statics];
       parts = [...solids, ...lead.parts, ...follower.parts];
+      sceneParts = new Set(solids);
+      filmKeys = def.filmKeys;
       signage = createSignage(def.signs ?? []);
       signage.setTexts(signTexts);
       roots = [...solids.map((s) => s.group), lead.root, follower.root, atmosphere.group, signage.group];
@@ -204,6 +219,10 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 
       const noir = fx.noir ?? 0;
+      if (Math.abs(noir - filmApplied) > 0.001) {
+        filmApplied = noir;
+        if (filmKeys && lastColors) setColors(lastColors);
+      }
       const aimZ = fx.aimZ ?? 0;
       const selectiveColor = fx.selectiveColor === true;
       // Depth haze: softens far architecture into dark mist behind the aim plane during Noir

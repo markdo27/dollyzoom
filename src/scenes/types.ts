@@ -2,6 +2,7 @@
 import type { Box, BuiltPart } from '../builder';
 import type { Shot } from '../camera-math';
 import type { Aspect } from '../config';
+import type { PaletteKey } from '../palette';
 import type { TrainTrip } from '../timeline';
 
 export interface SceneFraming {
@@ -98,4 +99,10 @@ export interface SceneDef {
   readonly highAngle?: HighAngle;
   /** City signs whose text the user can edit. */
   readonly signs?: readonly SignSpot[];
+  /**
+   * Film palettes only: linear brightness multiplier per palette key for this scene's own set and
+   * mover (never the dancers or the signs). Tames emitters that blow out under the noir bloom
+   * while the colour palettes keep their exact values.
+   */
+  readonly filmKeys?: Readonly<Partial<Record<PaletteKey, number>>>;
 }

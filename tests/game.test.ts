@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { createMusicEngine, type FileSong } from '../src/audio/engine';
 import { TRACKS } from '../src/audio/tracks';
 import { buildChart, noteTimes, type ChartSpec } from '../src/game/chart';
 import {
@@ -291,7 +292,139 @@ describe('count-in', () => {
   test('counts 4, 3, 2, 1 down to the first note, then says go', async () => {
     const { countInText } = await import('../src/game/hud');
     expect([-0.2, 0, 0.9, 1, 2.5, 3.99, 4, 4.8, 5].map((b) => countInText(b, 4))).toEqual([
-      'Sẵn sàng', '4', '4', '3', '2', '1', 'Đi!', '', '',
+      'Sẵn sàng', '4', '4', '3', '2', '1', 'Vào!', '', '',
     ]);
+  });
+});
+
+describe('results pass meter', () => {
+  test('shows how far past the mark a pass went', async () => {
+    const { passMeter } = await import('../src/game/results');
+    expect(passMeter(0.724, 0.6, true)).toMatchObject({ accuracy: 72, passMark: 60, gap: 12, text: 'Cần 60% để qua, bạn hơn 12%.' });
+    expect(passMeter(0.6, 0.6, true)).toMatchObject({ accuracy: 60, gap: 0, text: 'Cần 60% để qua, bạn vừa chạm mốc.' });
+  });
+
+  test('a fail never reads as reaching the mark, and always misses by at least 1%', async () => {
+    const { passMeter } = await import('../src/game/results');
+    expect(passMeter(0.5996, 0.6, false)).toMatchObject({ accuracy: 59, gap: 1, text: 'Cần 60% để qua, còn thiếu 1%.' });
+    expect(passMeter(0.41, 0.7, false)).toMatchObject({ accuracy: 41, gap: 29 });
+    expect(passMeter(0, 0.6, false)).toMatchObject({ accuracy: 0, gap: 60 });
+  });
+});
+
+describe('debug hook', () => {
+  test('only in dev builds or with ?qa in the URL', async () => {
+    const { wantsDebugHook } = await import('../src/game/game');
+    expect(wantsDebugHook(true, '')).toBe(true);
+    expect(wantsDebugHook(false, '')).toBe(false);
+    expect(wantsDebugHook(false, '?qa=1')).toBe(true);
+    expect(wantsDebugHook(false, '?x=2&qa')).toBe(true);
+    expect(wantsDebugHook(false, '?quality=high')).toBe(false);
+  });
+});
+
+/** Just enough Web Audio for the song file path of the music engine. */
+function fakeAudio() {
+  const ctx = { time: 0, sources: [] as { stopped: boolean }[] };
+  const param = (value: number) => {
+    const p = {
+      value,
+      ramps: [] as number[],
+      cancelScheduledValues: () => p,
+      setValueAtTime: (v: number) => {
+        p.value = v;
+        return p;
+      },
+      linearRampToValueAtTime: (v: number) => {
+        p.ramps.push(v);
+        return p;
+      },
+      setTargetAtTime: (v: number) => {
+        p.value = v;
+        return p;
+      },
+    };
+    return p;
+  };
+  const node = () => ({ connect: () => undefined, disconnect: () => undefined });
+  class FakeContext {
+    state = 'running';
+    sampleRate = 48000;
+    outputLatency = 0;
+    baseLatency = 0;
+    get currentTime(): number {
+      return ctx.time;
+    }
+    resume = async (): Promise<void> => undefined;
+    createGain = () => ({ ...node(), gain: param(1) });
+    createMediaStreamDestination = () => ({ ...node(), stream: {} });
+    createBufferSource = () => {
+      const src = { ...node(), buffer: null, loop: false, onended: null, stopped: false, start: () => undefined, stop: () => (src.stopped = true) };
+      ctx.sources.push(src);
+      return src;
+    };
+  }
+  vi.stubGlobal('AudioContext', FakeContext);
+  return ctx;
+}
+
+describe('music engine: song file snapshot and fade-out', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const savedFile = (offset: number) => ({ buffer: { duration: 30 }, offset }) as unknown as FileSong;
+
+  test('a restored song file is the file again, with its beat offset, and plays', async () => {
+    fakeAudio();
+    const m = createMusicEngine();
+    expect(m.fileSnapshot()).toBeNull();
+    m.restoreFile(savedFile(0.42));
+    expect(m.kind()).toBe('file');
+    expect(m.beatOffset()).toBe(0.42);
+    expect(m.isPlaying()).toBe(false);
+    await m.play(0.42);
+    expect(m.isPlaying()).toBe(true);
+    const again = createMusicEngine();
+    again.restoreFile(m.fileSnapshot() as FileSong);
+    expect(again.beatOffset()).toBe(0.42);
+  });
+
+  test('fadeOut ramps to silence, then stops and puts the volume back', async () => {
+    const audio = fakeAudio();
+    vi.useFakeTimers();
+    const m = createMusicEngine();
+    m.restoreFile(savedFile(0));
+    await m.play(0);
+    m.fadeOut(1.2);
+    expect(m.isFading()).toBe(true);
+    expect(m.isPlaying()).toBe(true);
+    vi.advanceTimersByTime(1100);
+    expect(m.isPlaying()).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect(m.isFading()).toBe(false);
+    expect(m.isPlaying()).toBe(false);
+    expect(audio.sources.every((s) => s.stopped)).toBe(true);
+  });
+
+  test('play during a fade cancels it: the song keeps going at full volume', async () => {
+    fakeAudio();
+    vi.useFakeTimers();
+    const m = createMusicEngine();
+    m.restoreFile(savedFile(0));
+    await m.play(0);
+    m.fadeOut(1.2);
+    await m.play(0);
+    expect(m.isFading()).toBe(false);
+    vi.advanceTimersByTime(2000);
+    expect(m.isPlaying()).toBe(true);
+  });
+
+  test('fadeOut with nothing playing does nothing', () => {
+    fakeAudio();
+    const m = createMusicEngine();
+    m.fadeOut(1.2);
+    expect(m.isFading()).toBe(false);
   });
 });

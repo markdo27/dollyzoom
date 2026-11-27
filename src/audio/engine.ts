@@ -12,6 +12,17 @@ import { DEFAULT_STEMS, DEFAULT_TRACK, isStems, isTrackId, TRACKS, type Stems, t
 
 export type MusicKind = 'none' | 'synth' | 'file';
 
+declare const fileSongBrand: unique symbol;
+/** A decoded song file and its beat grid, kept to put the song back later without decoding it again. Opaque. */
+export interface FileSong {
+  readonly [fileSongBrand]: true;
+}
+
+interface FileSongData {
+  readonly buffer: AudioBuffer;
+  readonly offset: number;
+}
+
 export interface SongInfo extends BeatGrid {
   readonly name: string;
   readonly duration: number;
@@ -43,6 +54,17 @@ export interface MusicEngine {
   /** True while a built-in song is rendering. */
   isRendering(): boolean;
   useFile(file: File): Promise<SongInfo>;
+  /** The song file now loaded (with its beat offset), or null when the music is not a file. */
+  fileSnapshot(): FileSong | null;
+  /** Puts back a song file from `fileSnapshot`, stopped; `play` starts it. */
+  restoreFile(song: FileSong): void;
+  /**
+   * Ramps the volume down over `seconds`, then stops and puts the volume back. Any `play`, `pause`
+   * or song change before then cancels the fade at once.
+   */
+  fadeOut(seconds: number): void;
+  /** True while a `fadeOut` is running. */
+  isFading(): boolean;
   /** New tempo for the built-in song, keeping the beat position (`atBeat` is used only when stopped). */
   retempo(bpm: number, atBeat?: number): void;
   /** Uses the song's tempo grid with a different BPM (for x2 / /2 fixes). */
@@ -60,6 +82,8 @@ const XFADE = 0.03;
 /** Lead time so both layers of a new voice start on the same sample. */
 const SCHEDULE_LEAD = 0.03;
 const RETEMPO_DEBOUNCE_MS = 140;
+/** The stop after a fade waits this much past the ramp, so the audio clock has surely reached silence. */
+const FADE_STOP_MARGIN_MS = 40;
 /** Output timestamps further than this from currentTime are ignored (some browsers report junk). */
 const TIMESTAMP_TRUST = 0.15;
 
@@ -121,6 +145,7 @@ export function createMusicEngine(): MusicEngine {
   let generation = 0;
   let latest: Promise<void> = Promise.resolve();
   let retempoTimer: ReturnType<typeof setTimeout> | null = null;
+  let fadeTimer: ReturnType<typeof setTimeout> | null = null;
 
   const ensure = async (): Promise<AudioContext> => {
     if (!ctx) {
@@ -286,6 +311,21 @@ export function createMusicEngine(): MusicEngine {
     retempoTimer = null;
   };
 
+  /** Master gain back to the user's volume right now, dropping any ramp in progress. */
+  const resetGain = (): void => {
+    if (!master || !ctx) return;
+    const g = master.gain;
+    g.cancelScheduledValues(ctx.currentTime);
+    g.setValueAtTime(volume, ctx.currentTime);
+  };
+
+  const cancelFade = (): void => {
+    if (!fadeTimer) return;
+    clearTimeout(fadeTimer);
+    fadeTimer = null;
+    resetGain();
+  };
+
   return {
     kind: () => kind,
     position(heard = true) {
@@ -305,8 +345,10 @@ export function createMusicEngine(): MusicEngine {
     },
     beatOffset: () => offset,
     async play(seconds) {
+      cancelFade();
       if (kind === 'none') return;
       const c = await ensure();
+      cancelFade();
       if (kind === 'synth') {
         await settleLatest();
         if (kind !== 'synth' || !song) return;
@@ -330,11 +372,13 @@ export function createMusicEngine(): MusicEngine {
       startPos = seconds;
     },
     pause() {
+      cancelFade();
       stopFile();
       stopSynth();
     },
     isPlaying: () => fileSource !== null || voice !== null,
     useNone() {
+      cancelFade();
       cancelRetempo();
       stopFile();
       stopSynth();
@@ -345,6 +389,7 @@ export function createMusicEngine(): MusicEngine {
     },
     async useSynth(nextBpm, nextTrack, nextStems) {
       const c = await ensure();
+      cancelFade();
       cancelRetempo();
       stopFile();
       stopSynth();
@@ -386,6 +431,7 @@ export function createMusicEngine(): MusicEngine {
       const channels = Array.from({ length: Math.min(2, decoded.numberOfChannels) }, (_, i) => decoded.getChannelData(i));
       const grid = detectBeats(channels, decoded.sampleRate);
       if (!grid) throw new Error('Bài quá ngắn hoặc quá nhỏ tiếng để bắt nhịp.');
+      cancelFade();
       cancelRetempo();
       stopFile();
       stopSynth();
@@ -396,6 +442,41 @@ export function createMusicEngine(): MusicEngine {
       offset = grid.offset;
       return { ...grid, name: file.name, duration: decoded.duration };
     },
+    fileSnapshot() {
+      if (kind !== 'file' || !fileBuffer) return null;
+      const data: FileSongData = { buffer: fileBuffer, offset };
+      return data as unknown as FileSong;
+    },
+    restoreFile(saved) {
+      const data = saved as unknown as FileSongData;
+      if (!data?.buffer) throw new Error('Không bật lại được bài của bạn.');
+      cancelFade();
+      cancelRetempo();
+      stopFile();
+      stopSynth();
+      generation++;
+      song = null;
+      fileBuffer = data.buffer;
+      kind = 'file';
+      offset = data.offset;
+    },
+    fadeOut(seconds) {
+      if (!ctx || !master || (!fileSource && !voice)) return;
+      cancelFade();
+      const dur = Math.max(0.05, Number.isFinite(seconds) ? seconds : 0);
+      const g = master.gain;
+      const t = ctx.currentTime;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(0, t + dur);
+      fadeTimer = setTimeout(() => {
+        fadeTimer = null;
+        stopFile();
+        stopSynth();
+        resetGain();
+      }, dur * 1000 + FADE_STOP_MARGIN_MS);
+    },
+    isFading: () => fadeTimer !== null,
     retempo(nextBpm, atBeat) {
       if (kind !== 'synth' || !ctx) return;
       const c = ctx;
@@ -430,7 +511,8 @@ export function createMusicEngine(): MusicEngine {
     },
     setVolume(v) {
       volume = Math.min(1, Math.max(0, v));
-      if (master && ctx) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.02);
+      // A fade owns the gain until it ends; it puts this volume back then.
+      if (master && ctx && !fadeTimer) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.02);
     },
     stream: () => tap?.stream ?? null,
   };

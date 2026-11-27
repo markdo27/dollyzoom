@@ -11,6 +11,9 @@ const TRAIL = 0.6;
 const TARGET_AT = 0.12;
 const DOT_POOL = 40;
 const MISS_FLASH_MS = 240;
+/** The count-in word that lands on the first beat of play. */
+export const GO_TEXT = 'Vào!';
+const COUNT_PULSE_MS = 260;
 
 export const JUDGEMENT_TEXT: Readonly<Record<Judgement, string>> = { perfect: 'Hoàn hảo', good: 'Tốt', miss: 'Trượt' };
 
@@ -43,12 +46,15 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = '
   return node;
 };
 
-/** What the count-in shows at beat `b`: 4, 3, 2, 1, then "Đi!" for a moment, then nothing. */
+/** What the count-in shows at beat `b`: 4, 3, 2, 1, then "Vào!" for a moment, then nothing. */
 export function countInText(b: number, countIn: number): string {
   if (b < 0) return 'Sẵn sàng';
   if (b < countIn) return String(countIn - Math.floor(b));
-  return b < countIn + 0.75 ? 'Đi!' : '';
+  return b < countIn + 0.75 ? GO_TEXT : '';
 }
+
+/** True for the texts that land on a beat (the numbers and "Vào!"), which get a pulse. */
+const onBeat = (text: string): boolean => text === GO_TEXT || /^\d+$/.test(text);
 
 function buildDom(viewport: HTMLElement, onQuit: () => void) {
   const root = el('div', 'dz-hud hidden');
@@ -133,7 +139,18 @@ export function createHud(viewport: HTMLElement, onQuit: () => void): Hud {
     if (text === lastCount) return;
     lastCount = text;
     d.count.textContent = text;
-    d.count.classList.toggle('go', text === 'Đi!');
+    d.count.classList.toggle('go', text === GO_TEXT);
+    d.count.classList.toggle('beat', onBeat(text));
+    if (!onBeat(text)) return;
+    d.count.getAnimations().forEach((a) => a.cancel());
+    d.count.animate(
+      [
+        { opacity: 1, transform: 'translate(-50%, -50%) scale(1.45)' },
+        { opacity: 1, transform: 'translate(-50%, -50%) scale(1)', offset: 0.45 },
+        { opacity: 0.85, transform: 'translate(-50%, -50%) scale(0.98)' },
+      ],
+      { duration: COUNT_PULSE_MS, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' },
+    );
   };
 
   return {

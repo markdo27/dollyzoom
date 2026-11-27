@@ -1,6 +1,7 @@
 // Level mode: the player taps along with the song while the dancer performs. This module owns the
 // game flow (menu, count-in, play, results, quit) and talks to the app only through `GameHost`, so
 // main.ts stays a thin host. Settings a level changes are applied without saving and put back on quit.
+import type { FileSong } from '../audio/engine';
 import type { Settings } from '../settings';
 import { beatLength } from '../timeline';
 import { noteTimes } from './chart';
@@ -14,6 +15,10 @@ import { createResults } from './results';
 export interface SongSnapshot {
   readonly choice: 'none' | 'synth' | 'file';
   readonly playing: boolean;
+  /** The user's own song, decoded, when `choice` is 'file'. */
+  readonly file: FileSong | null;
+  /** The song line shown in the Nhạc tab. */
+  readonly text: string;
 }
 
 export interface GameHost {
@@ -36,6 +41,10 @@ export interface GameHost {
   /** Loads the level's song and plays it from beat 0; skips playing once `stillWanted` turns false. */
   readonly startSong: (stillWanted: () => boolean) => Promise<void>;
   readonly restoreSong: (s: SongSnapshot) => Promise<void>;
+  /** Fades the level's song out under the results card. */
+  readonly fadeSong: () => void;
+  /** True while any music is sounding (a fade counts until it ends). */
+  readonly songPlaying: () => boolean;
   /** False while something else (a recording) owns the clock. */
   readonly canStart: () => boolean;
   readonly status: (text: string, isError?: boolean) => void;
@@ -71,6 +80,11 @@ const COMBO_PUNCH = 0.06;
 const MISS_FLASH_MS = 200;
 const MISS_FLICKER = 2;
 const MISS_EXPOSURE = 0.35;
+
+/** The read-only `window.__dzGame` hook is for dev builds and QA runs (`?qa` in the URL) only. */
+export function wantsDebugHook(dev: boolean, search: string): boolean {
+  return dev || new URLSearchParams(search).has('qa');
+}
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
@@ -163,6 +177,7 @@ export function createGame(host: GameHost): Game {
     phase = 'results';
     clearFlash();
     host.apply({ post: r.basePost });
+    host.fadeSong();
     results.show({
       levelName: r.level.name,
       grade: result.grade,
@@ -281,27 +296,32 @@ export function createGame(host: GameHost): Game {
 
   showMenu();
 
-  // Read-only view for QA scripts and the console.
-  (window as unknown as { __dzGame?: unknown }).__dzGame = {
-    clock: () => host.clock(),
-    state: () => ({
-      phase,
-      level: current?.id ?? null,
-      bpm: host.settings().bpm,
-      countIn: current?.countIn ?? null,
-      length: current?.length ?? null,
-      notes: current?.chart.map((n) => n.beat) ?? [],
-      kinds: current?.chart.map((n) => n.kind) ?? [],
-      marks: run?.judge.marks ?? [],
-      counts: run?.judge.counts ?? null,
-      score: run?.judge.score ?? 0,
-      combo: run?.judge.combo ?? 0,
-      maxCombo: run?.judge.maxCombo ?? 0,
-      stray: run?.judge.stray ?? 0,
-      result: lastResult,
-      progress,
-    }),
-  };
+  // Read-only view for QA scripts and the console; not in production unless the URL asks for it.
+  if (wantsDebugHook(import.meta.env.DEV, location.search)) exposeDebugHook();
+
+  function exposeDebugHook(): void {
+    (window as unknown as { __dzGame?: unknown }).__dzGame = {
+      clock: () => host.clock(),
+      state: () => ({
+        phase,
+        level: current?.id ?? null,
+        bpm: host.settings().bpm,
+        countIn: current?.countIn ?? null,
+        length: current?.length ?? null,
+        notes: current?.chart.map((n) => n.beat) ?? [],
+        kinds: current?.chart.map((n) => n.kind) ?? [],
+        marks: run?.judge.marks ?? [],
+        counts: run?.judge.counts ?? null,
+        score: run?.judge.score ?? 0,
+        combo: run?.judge.combo ?? 0,
+        maxCombo: run?.judge.maxCombo ?? 0,
+        stray: run?.judge.stray ?? 0,
+        result: lastResult,
+        progress,
+        music: host.songPlaying(),
+      }),
+    };
+  }
 
   return { active: () => phase !== 'idle', frame, handleKey };
 }

@@ -170,9 +170,10 @@ function upperFloor(p: PartBuilder, s: number, z0: number, z1: number, f: number
   const y = f * FLOOR_H;
   const zm = (z0 + z1) / 2;
   const half = Math.min(1.1, (z0 - z1) / 2 - 0.5);
-  // Folding glass doors or a window behind a grille.
+  // Folding glass doors or a window behind a grille. Lit rooms take 'sign', the twin of 'light'
+  // in every colour palette, so these big panes never bloom into a smear in the film palettes.
   const h = hash(i * 7 + f, 3);
-  p.box(h > 0.75 ? 'light' : h > 0.4 ? 'trainWindow' : 'glass', [face, face - s * 0.05, y + 0.25, y + 2.45, zm + half, zm - half], false);
+  p.box(h > 0.75 ? 'sign' : h > 0.4 ? 'trainWindow' : 'glass', [face, face - s * 0.05, y + 0.25, y + 2.45, zm + half, zm - half], false);
   p.line([face - s * 0.06, y + 0.25, zm], [face - s * 0.06, y + 2.45, zm]);
   // Balconies on the lower floors; the top floors are plain windows under a hood.
   if (!plain && f <= 3 && hash(i + f, 8) > 0.3) {
@@ -579,6 +580,11 @@ export const market: SceneDef = {
   followerLane: -0.42,
   openAir: true,
   lights: marketLights(),
+  // Film palettes: the lane is packed with bare bulbs, lit windows and a wide red gate, all close
+  // to the long lens. At full value they bloom into one white smear (and a flat crimson band in
+  // Noir đỏ), so they burn a little lower here. White lights still clear the bloom threshold;
+  // the yellow and sign keys (wares, boards, stools) drop just under it.
+  filmKeys: { light: 0.7, yellow: 0.74, sign: 0.68, signal: 0.42 },
   highAngle: { lift: 2.8, frame: 1.34, vy: 0.86, spread: 0.75 },
   mover: {
     label: 'Xe máy chạy qua',
