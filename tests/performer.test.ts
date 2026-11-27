@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { laneOffset, routeLength, routePoint, type Route } from '../src/route';
 import { performerAt, solveLeg, stanceOf } from '../src/performer';
-import { ACT_BEATS, ACT_TITLES, STORY_BEATS, storyAt } from '../src/story';
+import { ACT_BEATS, ACT_TITLES, STORY_BEATS, storyAt, storyPaletteEvery, storyPunchAt } from '../src/story';
 
 const BOX_ROUTE: Route = [
   [0, 0],
@@ -82,5 +82,33 @@ describe('storyAt', () => {
     expect(act2.lag).toBeGreaterThan(act3.lag);
     expect(act4.lag).toBeGreaterThan(act3.lag);
     expect(storyAt(STORY_BEATS + 7.5)).toEqual(storyAt(7.5));
+  });
+});
+
+describe('story camera', () => {
+  test('the lens moves in one continuous curve: no per-beat cuts anywhere in the loop', () => {
+    let worst = 0;
+    for (let b = 0; b < STORY_BEATS * 2; b += 0.05) worst = Math.max(worst, Math.abs(storyAt(b + 0.05).mix - storyAt(b).mix));
+    expect(worst).toBeLessThan(0.02);
+  });
+
+  test('opens flat, is wide by act two, tightens on the dancer, widens for the duet, ends flat', () => {
+    expect(storyAt(0).mix).toBeCloseTo(0, 5);
+    expect(storyAt(ACT_BEATS).mix).toBeCloseTo(1, 5);
+    expect(storyAt(ACT_BEATS * 2).mix).toBeLessThan(0.4);
+    expect(storyAt(ACT_BEATS * 3).mix).toBeGreaterThan(0.8);
+    expect(storyAt(STORY_BEATS - 0.01).mix).toBeLessThan(0.01);
+  });
+
+  test('palette changes land only on act starts', () => {
+    expect(storyPaletteEvery(0)).toBe(0);
+    expect(storyPaletteEvery(8)).toBe(ACT_BEATS);
+    expect(storyPaletteEvery(40)).toBe(ACT_BEATS * 3);
+  });
+
+  test('the lens punch hits once per bar, on the downbeat, softer than outside the story', () => {
+    expect(storyPunchAt(4.0, 0.12)).toBeGreaterThan(1);
+    expect(storyPunchAt(4.0, 0.12)).toBeLessThan(1.12);
+    for (const b of [1, 2.2, 3.5, 5, 6.9]) expect(storyPunchAt(b, 0.12)).toBe(1);
   });
 });

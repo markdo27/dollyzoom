@@ -26,6 +26,8 @@ export interface Governor {
   readonly frameMs: number;
   setMode(mode: Quality): void;
   setRecording(on: boolean): void;
+  /** True while a clip records: the canvas must keep the exact output size. */
+  readonly recording: boolean;
 }
 
 export function createGovernor(mode: Quality = 'auto'): Governor {
@@ -83,6 +85,9 @@ export function createGovernor(mode: Quality = 'auto'): Governor {
     },
     setRecording(on) {
       recording = on;
+    },
+    get recording() {
+      return recording;
     },
   };
 }

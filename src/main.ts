@@ -14,11 +14,12 @@ import { createMusicEngine, type MusicKind } from './audio/engine';
 import { TRACKS, TRACK_IDS, isStems, isTrackId, trackSectionAt, type TrackId } from './audio/tracks';
 import { DANCE_STYLES, travelAt, type DanceStyle } from './dance';
 import { routePoint } from './route';
-import { performerAt } from './performer';
-import { ACT_TITLES, storyAt } from './story';
+import { performerAt, type Performer } from './performer';
+import { ACT_TITLES, storyAt, storyPaletteEvery, storyPunchAt } from './story';
 import { DANCER_IDS, DANCER_NAMES, isDancerId } from './scenes/person';
 import { QUALITIES, type Quality } from './settings';
 import { createGovernor } from './quality';
+import { backingSize } from './backing';
 import { initTabs } from './ui/tabs';
 import { createPostPanel } from './ui/post-panel';
 import { createSignInputs } from './ui/sign-inputs';
@@ -122,6 +123,32 @@ const swingView = () => {
 function trackedSubject(def: SceneDef, b: number, style: DanceStyle): readonly [number, number, number] {
   const pt = routePoint(def.route, travelAt(b, false, style));
   return [pt.x, def.vertigo.subject[1], pt.z];
+}
+
+/** Story keeps the wide frame on the dancer, with the chest this far down from the scene's own height. */
+const STORY_WIDE_LIFT = 0.55;
+/** Story's wide shot is this share of the scene's own frame, so the dancer reads as the subject. */
+const STORY_WIDE_FRAME = 0.7;
+/** Share of the vertigo roll the story duet keeps: a lean, not a spin. */
+const STORY_ROLL = 0.4;
+/** Story palette fades last this many beats, so a colour change reads as light, not a cut. */
+const STORY_PALETTE_FADE = 2;
+/** Tilt-shift left in the close shots: the miniature blur would hide the face the shot is about. */
+const STORY_CLOSE_TILT = 0.15;
+/** Motion trails share in Story: a moving camera turns full trails into a double image. */
+const STORY_TRAILS = 0.3;
+/** The partner hides when this close in front of the lens (metres), so it never fills the frame. */
+const FOLLOWER_NEAR = 2.5;
+
+/** Story aim point: the lead, sliding to the middle of the pair as the duet forms. */
+function storyFocus(
+  lead: readonly [number, number, number],
+  follower: Performer | null,
+  duet: number,
+): readonly [number, number, number] {
+  if (!follower || duet <= 0) return lead;
+  const t = 0.5 * duet;
+  return [lerp(lead[0], follower.x, t), lead[1], lerp(lead[2], follower.z, t)];
 }
 
 function setStatus(text: string, isError = false): void {
@@ -318,12 +345,21 @@ function fitViewport(): void {
   viewport.style.height = `${Math.floor(out.height * scale)}px`;
 }
 
+let lastBacking = '';
+
 function layout(): void {
   const out = OUTPUTS[settings.aspect];
-  // The governor lowers the internal resolution on a struggling device; CSS keeps the on-screen size.
-  const k = gov.scale;
-  view.setSize(Math.round(out.width * k), Math.round(out.height * k));
   fitViewport();
+  // Live preview draws at the pixels the canvas covers on screen; a clip keeps the exact output size.
+  // The governor then lowers that on a struggling device; CSS keeps the on-screen size.
+  const full = gov.recording ? out : backingSize(out, viewport.getBoundingClientRect().width, window.devicePixelRatio);
+  const k = gov.scale;
+  const w = Math.round(full.width * k);
+  const h = Math.round(full.height * k);
+  const key = `${w}x${h}`;
+  if (key === lastBacking) return;
+  lastBacking = key;
+  view.setSize(w, h);
 }
 
 function renderAt(b: number): void {
@@ -345,8 +381,10 @@ function renderAt(b: number): void {
   const story = mode === 'story' ? storyAt(b) : null;
 
   // The miniature look: things in the set step at a film frame rate; camera and colour stay smooth.
-  const mini = settings.tiltShift[settings.scene];
-  const setBeats = settings.stopMotion && mini > 0 ? stepBeats(b, settings.bpm, STOP_MOTION_FPS) : b;
+  const sceneMini = settings.tiltShift[settings.scene];
+  const mini = story ? sceneMini * lerp(1, STORY_CLOSE_TILT, story.close) : sceneMini;
+  const stepped = settings.stopMotion && mini > 0 && !(story && story.close > 0.5);
+  const setBeats = stepped ? stepBeats(b, settings.bpm, STOP_MOTION_FPS) : b;
 
   // Lead dancer travels the route in every mode; in Story mode a shadow partner hunts and joins a duet.
   const style = settings.danceStyle;
@@ -370,13 +408,21 @@ function renderAt(b: number): void {
     shot = { vx: adj.vx, vy: adj.vy };
     roll = rollAt(playing ? vert.mix : Number(manual.value), settings.rollDeg);
   } else if (story) {
-    const closeF = vertigoFraming(track, aspect, adj, 1 + 0.34 * story.duet);
-    f = blendFraming(wideF, closeF, story.close);
+    // Story never cuts on the beat: one slow lens curve, the frame locked on the dancer (the
+    // pair in the duet), and a fixed shot angle that only straightens as the camera moves in.
+    const focus = storyFocus(track, followerP, story.duet);
+    const closeF = vertigoFraming(focus, aspect, adj, 1 + 0.34 * story.duet);
+    const wideOnSubject = {
+      halfHeight: wideF.halfHeight * STORY_WIDE_FRAME,
+      centre: [focus[0], lerp(closeF.centre[1], wideF.centre[1], STORY_WIDE_LIFT), focus[2]] as const,
+    };
+    f = blendFraming(wideOnSubject, closeF, story.close);
     minFov = lerp(settings.minFov, VERTIGO_FOV.min, story.close);
     maxFov = lerp(settings.maxFov, VERTIGO_FOV.max, story.close);
-    autoMix = lerp(swing.mix, vert.mix, story.close);
-    shot = { vx: swing.shot.vx * (1 - story.close) + adj.vx, vy: swing.shot.vy * (1 - story.close) + adj.vy };
-    roll = rollAt(vert.mix, settings.rollDeg) * story.duet;
+    autoMix = story.mix;
+    const base = swView.shots[0] ?? { vx: 0, vy: 0 };
+    shot = { vx: base.vx * (1 - story.close) + adj.vx, vy: base.vy * (1 - story.close) + adj.vy };
+    roll = rollAt(story.mix, settings.rollDeg) * story.duet * STORY_ROLL;
   }
 
   const mix = playing ? autoMix : Number(manual.value);
@@ -403,27 +449,29 @@ function renderAt(b: number): void {
   });
 
   const blend = paletteBlendAt(b, {
-    everyBeats: settings.paletteEvery,
-    fadeBeats: DEFAULTS.paletteFade,
+    everyBeats: story ? storyPaletteEvery(settings.paletteEvery) : settings.paletteEvery,
+    fadeBeats: story ? STORY_PALETTE_FADE : DEFAULTS.paletteFade,
     start: settings.palette,
   });
   const selectiveColor = PALETTES[blend.from]?.id === 'noir-red';
   view.setColors(blendPalettes(PALETTES[blend.from], PALETTES[blend.to], blend.t));
   view.setMoverZ(moverZ);
-  view.setCast({ lead: leadP, follower: followerP, groundY: def.vertigo.subject[1], beats: setBeats });
+  const followerShown = followerP && followerP.z < pose.position[2] - FOLLOWER_NEAR ? followerP : null;
+  view.setCast({ lead: leadP, follower: followerShown, groundY: def.vertigo.subject[1], beats: setBeats });
 
   // Lens tricks: the punch only runs with the clock, so a paused frame shows the plain framing.
-  const punch = playing ? punchAt(b, settings.punch) : 1;
+  const punch = !playing ? 1 : story ? storyPunchAt(b, settings.punch) : punchAt(b, settings.punch);
   view.render({ ...pose, frustum: zoomFrustum(pose.frustum, punch) }, {
     roll,
     tiltShift: mini,
     noir: blend.noir,
     // The ghost flares with the clock only, like the punch.
-    echo: playing ? noirEchoAt(b, blend.noir) : 0,
+    // Story has no beat ghost: it would flash a second image on every beat.
+    echo: playing && !story ? noirEchoAt(b, blend.noir) : 0,
     selectiveColor,
     aimZ: f.centre[2],
     beats: setBeats,
-    post: settings.post,
+    post: story ? { ...settings.post, trails: settings.post.trails * STORY_TRAILS } : settings.post,
   });
 
   // Update the Story Act Title Card only when the act actually changes.
@@ -781,7 +829,7 @@ function bind(): void {
   $('record').addEventListener('click', () => void startRecord());
   bindCamera();
   bindMusic();
-  window.addEventListener('resize', fitViewport);
+  window.addEventListener('resize', layout);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && recording) {
       // rAF stops in a hidden tab, so the clip would freeze; cut it short instead of saving a broken one.

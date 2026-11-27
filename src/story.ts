@@ -1,6 +1,11 @@
 // The story mode: a 64-beat loop in four acts that moves the camera between the whole set and the
 // dancer, and decides how far behind the follower dances. Pure numbers; src/main.ts turns them into
 // framing, lens range and roll.
+//
+// Unlike the swing mode, the story never cuts on the beat: each act is one continuous shot that keeps
+// the dancer framed, the lens travels one slow curve over the whole loop, the palette only changes on
+// an act start, and the lens punch lands once a bar.
+import { punchAt } from './lens-fx';
 
 export const ACT_BEATS = 16;
 export const STORY_BEATS = ACT_BEATS * 4;
@@ -22,7 +27,15 @@ export interface StoryState {
   readonly duet: number;
   /** Beats the follower dances behind the dancer. */
   readonly lag: number;
+  /** Lens mix, 0 = flat, 1 = wide: one slow curve over the loop, continuous across acts. */
+  readonly mix: number;
 }
+
+/** Lens mix at each act start (and the loop end): flat open, wide, tight on the dancer, wide duet, flat. */
+const MIX_KEYS = [0, 1, 0.25, 0.9, 0] as const;
+/** The punch is this share of its normal size inside the story. */
+const STORY_PUNCH = 0.6;
+const BAR_BEATS = 4;
 
 /** Act titles, Vietnamese, shown over the picture. */
 export const ACT_TITLES = ['Một mình giữa đêm', 'Có ai nhảy theo sau', 'Nhảy đôi', 'Tan vào đêm'] as const;
@@ -44,5 +57,19 @@ export function storyAt(beats: number): StoryState {
   // The follower spends act two catching up and act four being left behind.
   const lag =
     b < three ? lerp(FAR_LAG, DUET_LAG, ramp(b, two, three)) : lerp(DUET_LAG, FAR_LAG, ramp(b, four, STORY_BEATS));
-  return { act: Math.min(3, Math.floor(b / ACT_BEATS)), close, duet, lag };
+  const act = Math.min(3, Math.floor(b / ACT_BEATS));
+  const mix = lerp(MIX_KEYS[act], MIX_KEYS[act + 1], smooth((b - act * ACT_BEATS) / ACT_BEATS));
+  return { act, close, duet, lag, mix };
+}
+
+/** Palette cycle length inside the story: rounded up to whole acts so a change never lands mid-shot. */
+export function storyPaletteEvery(everyBeats: number): number {
+  if (!(everyBeats > 0)) return 0;
+  return ACT_BEATS * Math.max(1, Math.ceil(everyBeats / ACT_BEATS));
+}
+
+/** Lens punch inside the story: only on each bar's downbeat, and softer. 1 = no punch. */
+export function storyPunchAt(beats: number, amount: number): number {
+  if (!Number.isFinite(beats) || Math.floor(beats) % BAR_BEATS !== 0) return 1;
+  return punchAt(beats, amount * STORY_PUNCH);
 }
