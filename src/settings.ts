@@ -9,6 +9,8 @@ import { DANCE_STYLE_IDS, type DanceStyle } from './dance';
 import { DEFAULT_POST, sanitizePost, type PostSettings } from './post-settings';
 import { sanitizeSigns } from './sign-text';
 import { DANCER_IDS, DEFAULT_DANCER, type DancerId } from './scenes/person';
+import { DEFAULT_RESOLUTION, RESOLUTIONS, type Resolution } from './backing';
+import { DEFAULT_DIRECTOR, DIRECTOR_MODES, type DirectorMode } from './director';
 import { DEFAULT_STEMS, DEFAULT_TRACK, TRACK_IDS, type Stems, type TrackId } from './audio/tracks';
 
 /** Preview render size: auto scales down when frames run long; recording is always full size. */
@@ -53,12 +55,16 @@ export interface Settings {
   readonly scene: SceneId;
   /** Camera placement per scene. */
   readonly cameras: Readonly<Record<SceneId, CameraAdjust>>;
+  /** Auto director: moves the camera through shot treatments with the music, on top of `cameras`. */
+  readonly director: DirectorMode;
   /** Shifts the picture against the music, milliseconds (positive = picture later). */
   readonly syncMs: number;
   /** Post Process tab. */
   readonly post: PostSettings;
   /** Text on the four city sign slots. */
   readonly signs: readonly string[];
+  /** Live preview resolution (recording always uses the exact output size). */
+  readonly resolution: Resolution;
   readonly quality: Quality;
   /** Built-in song, and whether it plays in full or drums only. */
   readonly track: TrackId;
@@ -115,9 +121,11 @@ export const DEFAULT_SETTINGS: Settings = {
   recordBeats: DEFAULTS.recordBeats,
   scene: 'street',
   cameras: sanitizeCameras(null),
+  director: DEFAULT_DIRECTOR,
   syncMs: 0,
   post: DEFAULT_POST,
   signs: sanitizeSigns(null),
+  resolution: DEFAULT_RESOLUTION,
   quality: 'auto',
   track: DEFAULT_TRACK,
   stems: DEFAULT_STEMS,
@@ -165,9 +173,11 @@ export function sanitize(raw: unknown): Settings {
     recordBeats: oneOf(r.recordBeats, RECORD_STEPS, d.recordBeats),
     scene: oneOf(r.scene, SCENE_IDS, d.scene),
     cameras: sanitizeCameras(r.cameras),
+    director: oneOf(r.director, DIRECTOR_MODES, d.director),
     syncMs: Math.round(num(r.syncMs, -300, 300, d.syncMs)),
     post: sanitizePost(r.post),
     signs: sanitizeSigns(r.signs),
+    resolution: oneOf(r.resolution, RESOLUTIONS, d.resolution),
     quality: oneOf(r.quality, QUALITIES, d.quality),
     track: oneOf(r.track, TRACK_IDS, d.track),
     stems: oneOf(r.stems, ['full', 'beat'] as const, d.stems),

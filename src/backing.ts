@@ -23,3 +23,19 @@ export function backingSize(out: Size, cssWidth: number, dpr: number): Size {
   const k = Math.min(cap, Math.max(1, want));
   return { width: Math.round(out.width * k), height: Math.round(out.height * k) };
 }
+
+/** Live preview resolution: follow the screen, or a fixed short side in pixels (720 = 720p). */
+export type Resolution = 'screen' | '1440' | '1080' | '720' | '540';
+export const RESOLUTIONS: readonly Resolution[] = ['screen', '1440', '1080', '720', '540'];
+export const DEFAULT_RESOLUTION: Resolution = '1080';
+
+/**
+ * Pixels the live preview renders at for a chosen resolution. `screen` follows the display
+ * (backingSize); a number fixes the short side, keeps the output aspect and rounds to even sizes.
+ */
+export function previewSize(out: Size, res: Resolution, cssWidth: number, dpr: number): Size {
+  if (res === 'screen') return backingSize(out, cssWidth, dpr);
+  const k = Number(res) / Math.min(out.width, out.height);
+  const even = (v: number): number => Math.max(2, 2 * Math.round(v / 2));
+  return { width: even(out.width * k), height: even(out.height * k) };
+}

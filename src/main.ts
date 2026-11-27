@@ -19,7 +19,8 @@ import { ACT_TITLES, storyAt, storyPaletteEvery, storyPunchAt } from './story';
 import { DANCER_IDS, DANCER_NAMES, isDancerId } from './scenes/person';
 import { QUALITIES, type Quality } from './settings';
 import { createGovernor } from './quality';
-import { backingSize } from './backing';
+import { previewSize, RESOLUTIONS, type Resolution } from './backing';
+import { DIRECTOR_MODES, directedAdjust, directorAt, type DirectorMode, type DirectorShot } from './director';
 import { initTabs } from './ui/tabs';
 import { createPostPanel } from './ui/post-panel';
 import { createSignInputs } from './ui/sign-inputs';
@@ -112,12 +113,33 @@ const scene = (): SceneDef => SCENES[settings.scene];
 const camera = (): CameraAdjust => settings.cameras[settings.scene];
 const outAspect = (): number => OUTPUTS[settings.aspect].width / OUTPUTS[settings.aspect].height;
 
-/** Framing and shots of the swing, from the raised camera when the scene has one and it is picked. */
-const swingView = () => {
+/** How far up the camera sits: 1 when the user picked the top view, else the director's lift. */
+const highAmount = (directed: number): number => {
+  const def = scene();
+  if (!def.highAngle) return 0;
+  return settings.highAngle[settings.scene] ? 1 : Math.min(1, Math.max(0, directed));
+};
+
+/** Framing and shots of the swing, blended toward the raised camera by `high` (0..1). */
+const swingView = (high: number) => {
   const def = scene();
   const base = { framing: def.framings[settings.aspect], shots: def.shots };
-  return def.highAngle && settings.highAngle[settings.scene] ? highAngleView(base, def.highAngle) : base;
+  if (!def.highAngle || high <= 0) return base;
+  const top = highAngleView(base, def.highAngle);
+  if (high >= 1) return top;
+  return {
+    framing: blendFraming(base.framing, top.framing, high),
+    shots: base.shots.map((s, i) => ({ vx: lerp(s.vx, top.shots[i].vx, high), vy: lerp(s.vy, top.shots[i].vy, high) })),
+  };
 };
+
+/** The director's shot at beat `b`, or null when it is off. Uses the song's sections when the built-in track plays. */
+function directorShot(b: number): DirectorShot | null {
+  if (settings.director === 'off') return null;
+  const t = TRACKS[settings.track];
+  const synth = musicChoice === 'synth';
+  return directorAt(b, settings.director, synth ? t.sections : null, synth ? t.beats : undefined);
+}
 
 /** Smooth (unpulsed) point along the dancer's route that the camera tracks like a Steadicam. */
 function trackedSubject(def: SceneDef, b: number, style: DanceStyle): readonly [number, number, number] {
@@ -164,7 +186,7 @@ function update(patch: Partial<Settings>, persist = true): void {
   settings = sanitize({ ...settings, ...patch });
   if (storage && persist) saveSettings(storage, settings);
   if (settings.scene !== before.scene) view.setScene(scene());
-  if (settings.aspect !== before.aspect) layout();
+  if (settings.aspect !== before.aspect || settings.resolution !== before.resolution) layout();
   if (settings.bpm !== before.bpm) music.retempo(settings.bpm, beats);
   if (settings.dancer !== before.dancer) view.setDancer(settings.dancer);
   if (settings.signs !== before.signs) view.setSigns(settings.signs);
@@ -172,6 +194,7 @@ function update(patch: Partial<Settings>, persist = true): void {
     gov.setMode(settings.quality);
     layout();
   }
+  if (settings.director !== before.director) lastDirectorUi = 0;
   syncControls();
 }
 
@@ -350,9 +373,11 @@ let lastBacking = '';
 function layout(): void {
   const out = OUTPUTS[settings.aspect];
   fitViewport();
-  // Live preview draws at the pixels the canvas covers on screen; a clip keeps the exact output size.
+  // Live preview draws at the picked resolution (or the screen's pixels); a clip keeps the exact output size.
   // The governor then lowers that on a struggling device; CSS keeps the on-screen size.
-  const full = gov.recording ? out : backingSize(out, viewport.getBoundingClientRect().width, window.devicePixelRatio);
+  const full = gov.recording
+    ? out
+    : previewSize(out, settings.resolution, viewport.getBoundingClientRect().width, window.devicePixelRatio);
   const k = gov.scale;
   const w = Math.round(full.width * k);
   const h = Math.round(full.height * k);
@@ -365,11 +390,11 @@ function layout(): void {
 function renderAt(b: number): void {
   const def = scene();
   const t = b * beatLength(settings.bpm);
-  const adj = camera();
   const aspect = outAspect();
   const mode = settings.motion;
+  const dir = directorShot(b);
 
-  const swView = swingView();
+  const swView = swingView(highAmount(dir?.pose.high ?? 0));
   const swing = swingAt(t, {
     bpm: settings.bpm,
     moveFraction: settings.moveFraction,
@@ -391,6 +416,16 @@ function renderAt(b: number): void {
   const leadP = performerAt(setBeats, def.route, 0, style);
   const followerP = story && settings.partner ? performerAt(Math.max(0, setBeats - story.lag), def.route, def.followerLane, style) : null;
 
+  // The director moves in units of the frame on screen: the wide set, the dancer close-up, or Story's blend.
+  const closeHH = aspect >= 1 ? 1.7 : 2.3;
+  const moveScale =
+    mode === 'vertigo'
+      ? closeHH
+      : story
+        ? lerp(swView.framing.halfHeight * STORY_WIDE_FRAME, closeHH, story.close)
+        : swView.framing.halfHeight;
+  const adj = dir ? directedAdjust(camera(), dir.pose, moveScale, Boolean(def.highAngle)) : camera();
+  if (dir) showDirector(adj, dir);
   const wideF = adjustFraming(swView.framing, adj);
   const track = trackedSubject(def, b, style);
   let f = wideF;
@@ -539,6 +574,7 @@ function setLocked(locked: boolean): void {
     .forEach((el) => {
       el.disabled = locked;
     });
+  if (!locked) lockCameraSliders();
   // Recording renders at full size, whatever the governor picked for live preview.
   gov.setRecording(locked);
   layout();
@@ -547,7 +583,8 @@ function setLocked(locked: boolean): void {
 function showQuality(): void {
   const pct = Math.round(gov.scale * 100);
   const fps = Math.round(1000 / Math.max(1, gov.frameMs));
-  $('qualityInfo').textContent = `Độ phân giải dựng: ${pct}% · khoảng ${fps} khung/giây`;
+  const size = lastBacking.replace('x', ' × ');
+  $('qualityInfo').textContent = `Đang dựng ${size} px (${pct}%) · khoảng ${fps} khung/giây`;
 }
 
 async function finishRecording(): Promise<void> {
@@ -614,6 +651,48 @@ function restart(): void {
   if (playing && music.isPlaying()) void music.play(secondsFor(0));
 }
 
+const metres = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(1)} m`;
+const tilt = (v: number): string => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%`;
+
+/** Camera sliders show `cam`: the user's own values, or the director's live ones while it drives. */
+function showCamera(cam: CameraAdjust): void {
+  const put = (id: string, value: number, text: string): void => {
+    $<HTMLInputElement>(id).value = String(value);
+    $(`${id}Out`).textContent = text;
+  };
+  put('camX', cam.x, metres(cam.x));
+  put('camY', cam.y, metres(cam.y));
+  put('camZ', cam.z, metres(cam.z));
+  put('camFrame', cam.frame, `${Math.round(cam.frame * 100)}%`);
+  put('camVx', cam.vx, tilt(cam.vx));
+  put('camVy', cam.vy, tilt(cam.vy));
+}
+
+/** Slider refresh while the director drives: often enough to look live, not every frame. */
+const DIRECTOR_UI_MS = 120;
+let lastDirectorUi = 0;
+let lastDirectorText = '';
+
+function showDirector(cam: CameraAdjust, dir: DirectorShot): void {
+  const now = performance.now();
+  if (now - lastDirectorUi < DIRECTOR_UI_MS) return;
+  lastDirectorUi = now;
+  showCamera(cam);
+  const text = `Đang quay: ${dir.treatment.name}. Thanh trượt chạy theo máy; đạo diễn diễn trên vị trí đã chỉnh, tắt đi để chỉnh tay.`;
+  if (text !== lastDirectorText) {
+    lastDirectorText = text;
+    $('directorInfo').textContent = text;
+  }
+}
+
+/** While the director drives (or a clip records), the camera sliders follow along and take no input. */
+function lockCameraSliders(): void {
+  const off = settings.director !== 'off' || recording !== null;
+  for (const id of ['camX', 'camY', 'camZ', 'camFrame', 'camVx', 'camVy', 'camReset']) {
+    ($(id) as HTMLInputElement | HTMLButtonElement).disabled = off;
+  }
+}
+
 function syncControls(): void {
   const s = settings;
   const cam = camera();
@@ -622,8 +701,6 @@ function syncControls(): void {
     $<HTMLInputElement>(id).value = String(value);
     $(`${id}Out`).textContent = text;
   };
-  const metres = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(1)} m`;
-  const tilt = (v: number): string => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%`;
   setRange('bpm', s.bpm, String(s.bpm));
   setRange('move', s.moveFraction, `${Math.round(s.moveFraction * 100)}%`);
   setRange('ease', s.easePower, s.easePower.toFixed(1));
@@ -631,12 +708,14 @@ function syncControls(): void {
   setRange('maxFov', s.maxFov, `${s.maxFov}°`);
   setRange('sync', s.syncMs, `${s.syncMs > 0 ? '+' : ''}${s.syncMs} ms`);
   setRange('volume', volume, `${Math.round(volume * 100)}%`);
-  setRange('camX', cam.x, metres(cam.x));
-  setRange('camY', cam.y, metres(cam.y));
-  setRange('camZ', cam.z, metres(cam.z));
-  setRange('camFrame', cam.frame, `${Math.round(cam.frame * 100)}%`);
-  setRange('camVx', cam.vx, tilt(cam.vx));
-  setRange('camVy', cam.vy, tilt(cam.vy));
+  $<HTMLSelectElement>('director').value = s.director;
+  if (s.director === 'off') {
+    showCamera(cam);
+    lastDirectorText = '';
+    $('directorInfo').textContent =
+      'Bật để máy tự đổi góc theo nhạc: góc thấp, nhìn từ trên cao, đẩy máy vào, trượt ngang, lệch điểm tụ...';
+  }
+  lockCameraSliders();
   setRange('vertigoBeats', s.vertigoBeats, `${s.vertigoBeats} nhịp`);
   setRange('rollDeg', s.rollDeg, s.rollDeg > 0 ? `±${s.rollDeg}°` : 'tắt');
   setRange('punch', s.punch, s.punch > 0 ? `${Math.round(s.punch * 100)}%` : 'tắt');
@@ -674,6 +753,7 @@ function syncControls(): void {
   $<HTMLSelectElement>('scene').value = s.scene;
   $<HTMLSelectElement>('danceStyle').value = s.danceStyle;
   $<HTMLSelectElement>('dancer').value = s.dancer;
+  $<HTMLSelectElement>('resolution').value = s.resolution;
   $<HTMLSelectElement>('quality').value = s.quality;
   postPanel.sync(s.post);
   signInputs.sync(s.signs);
@@ -728,6 +808,11 @@ function bindCamera(): void {
   camRange('camVx', 'vx');
   camRange('camVy', 'vy');
   $('camReset').addEventListener('click', () => setCamera(NEUTRAL_ADJUST));
+  const directorSel = $<HTMLSelectElement>('director');
+  directorSel.addEventListener('change', () => {
+    const v = directorSel.value as DirectorMode;
+    if (DIRECTOR_MODES.includes(v)) update({ director: v });
+  });
   const setHigh = (on: boolean) => () => update({ highAngle: { ...settings.highAngle, [settings.scene]: on } });
   $('angleEye').addEventListener('click', setHigh(false));
   $('angleHigh').addEventListener('click', setHigh(true));
@@ -744,7 +829,8 @@ function bindCamera(): void {
     get: () => ({ adjust: camera(), halfHeight: lastHalfHeight }),
     set: setCamera,
     mode: () => dragMode,
-    enabled: () => recording === null && !game.active(),
+    // Dragging would fight the director, so the picture only takes the hand while it is off.
+    enabled: () => recording === null && !game.active() && settings.director === 'off',
   });
 }
 
@@ -786,6 +872,10 @@ function bind(): void {
   $<HTMLSelectElement>('dancer').addEventListener('change', (e) => {
     const id = (e.target as HTMLSelectElement).value;
     if (isDancerId(id)) update({ dancer: id });
+  });
+  $<HTMLSelectElement>('resolution').addEventListener('change', (e) => {
+    const r = (e.target as HTMLSelectElement).value;
+    if ((RESOLUTIONS as readonly string[]).includes(r)) update({ resolution: r as Resolution });
   });
   $<HTMLSelectElement>('quality').addEventListener('change', (e) => {
     const q = (e.target as HTMLSelectElement).value;

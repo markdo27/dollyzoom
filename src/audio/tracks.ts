@@ -3,6 +3,8 @@
 import { masterLayers, type StereoData, type TrackLayers } from './master';
 import { SYNTHWAVE } from './synth';
 import { ACID } from './track-acid';
+import { EBM } from './track-ebm';
+import { INDUSTRIAL } from './track-industrial';
 import { NOIR } from './track-noir';
 import { TECHNO } from './track-techno';
 import type { TrackModule, TrackSection } from './track-types';
@@ -10,10 +12,10 @@ import type { TrackModule, TrackSection } from './track-types';
 export type { TrackSection } from './track-types';
 export type { StereoData, TrackLayers } from './master';
 
-export type TrackId = 'synthwave' | 'acid' | 'noir' | 'techno';
+export type TrackId = 'synthwave' | 'acid' | 'noir' | 'techno' | 'ebm' | 'industrial';
 export type Stems = 'full' | 'beat';
 
-export const TRACK_IDS: readonly TrackId[] = ['synthwave', 'acid', 'noir', 'techno'];
+export const TRACK_IDS: readonly TrackId[] = ['synthwave', 'acid', 'noir', 'techno', 'ebm', 'industrial'];
 export const DEFAULT_TRACK: TrackId = 'synthwave';
 export const DEFAULT_STEMS: Stems = 'full';
 
@@ -27,7 +29,7 @@ export interface TrackInfo {
   readonly suggestedBpm: number;
 }
 
-const MODULES: Record<TrackId, TrackModule> = { synthwave: SYNTHWAVE, acid: ACID, noir: NOIR, techno: TECHNO };
+const MODULES: Record<TrackId, TrackModule> = { synthwave: SYNTHWAVE, acid: ACID, noir: NOIR, techno: TECHNO, ebm: EBM, industrial: INDUSTRIAL };
 
 const info = (id: TrackId, name: string, genre: string, suggestedBpm: number): TrackInfo => ({
   id,
@@ -43,6 +45,8 @@ export const TRACKS: Record<TrackId, TrackInfo> = {
   acid: info('acid', 'Acid 303', 'Acid house / techno', 126),
   noir: info('noir', 'Noir trip-hop', 'Trip-hop / noir jazz', 120),
   techno: info('techno', 'Techno kho hàng', 'Dark warehouse techno', 132),
+  ebm: info('ebm', 'EBM 1988', 'EBM / industrial cuối thập niên 80', 122),
+  industrial: info('industrial', 'Industrial Berlin 1992', 'Industrial techno đầu thập niên 90', 138),
 };
 
 export function isTrackId(v: unknown): v is TrackId {
