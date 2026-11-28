@@ -10,6 +10,7 @@ import { dressAndroid } from './dancers/android';
 import { dressClassic } from './dancers/classic';
 import { dressDiva } from './dancers/diva';
 import { dressRat } from './dancers/rat';
+import { dressSanta } from './dancers/santa';
 import { createSkeleton, makeHang, poseSkeleton, speedOf, SpinMeter, type Dress, type Motion, type PersonRole } from './dancers/rig';
 import { dressStreet } from './dancers/street';
 import { dressSuit } from './dancers/suit';
@@ -25,9 +26,9 @@ export interface PersonRig {
   apply(p: Performer, groundY: number, beats: number): void;
 }
 
-export type DancerId = 'classic' | 'diva' | 'street' | 'android' | 'suit' | 'rat';
+export type DancerId = 'classic' | 'diva' | 'street' | 'android' | 'suit' | 'rat' | 'santa';
 
-export const DANCER_IDS: readonly DancerId[] = ['classic', 'diva', 'street', 'android', 'suit', 'rat'];
+export const DANCER_IDS: readonly DancerId[] = ['classic', 'diva', 'street', 'android', 'suit', 'rat', 'santa'];
 
 export const DANCER_NAMES: Record<DancerId, string> = {
   classic: 'Gent in a coat (original)',
@@ -36,6 +37,7 @@ export const DANCER_NAMES: Record<DancerId, string> = {
   android: 'City android',
   suit: 'Tuxedo gent',
   rat: 'The Rat (warehouse raver)',
+  santa: 'Santa Claus',
 };
 
 export const DEFAULT_DANCER: DancerId = 'classic';
@@ -47,6 +49,7 @@ const DRESSES: Record<DancerId, Dress> = {
   android: dressAndroid,
   suit: dressSuit,
   rat: dressRat,
+  santa: dressSanta,
 };
 
 export function isDancerId(v: unknown): v is DancerId {

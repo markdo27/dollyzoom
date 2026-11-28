@@ -208,7 +208,7 @@ export function createSignage(spots: readonly SignSpot[]): Signage {
     group,
     setTexts(texts) {
       for (const s of signs) {
-        const text = (texts[s.spot.slot] ?? '').trim();
+        const text = (s.spot.text ?? texts[s.spot.slot] ?? '').trim();
         if (text !== s.text) redraw(s, text);
       }
     },

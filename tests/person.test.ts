@@ -33,6 +33,7 @@ const EXTRA: Record<DancerId, readonly string[]> = {
   android: ['visorScanner', 'antenna'],
   suit: ['lapelL', 'lapelR', 'jacketQuarterL', 'jacketQuarterR'],
   rat: ['ratHead', 'earL', 'earR', 'whiskers', 'tail0', 'tail1', 'tail7'],
+  santa: ['coatHemL', 'coatHemR', 'hatTip', 'pompom'],
 };
 
 const IDLE: Performer = {
@@ -144,6 +145,45 @@ describe.each(DANCER_IDS)('dancer %s', (id) => {
     expect(allFinite(shadow.root)).toBe(true);
     const keysOf = (rig: PersonRig): string[] => rig.parts.flatMap((p) => [...p.materials.keys()]).sort();
     if (id !== 'classic') expect(keysOf(shadow)).not.toEqual(keysOf(lead));
+  });
+});
+
+describe('Santa Claus', () => {
+  test('is offered by name but is not the default', () => {
+    expect(DANCER_IDS).toContain('santa');
+    expect(DEFAULT_DANCER).not.toBe('santa');
+    expect(DANCER_NAMES.santa).toMatch(/santa/i);
+  });
+
+  test('wears red in the lead look: the coat is the signal key', () => {
+    const keys = new Set(buildPerson('lead', 'santa').parts.flatMap((p) => [...p.materials.keys()]));
+    expect(keys.has('signal')).toBe(true);
+    expect(keys.has('yellow')).toBe(true);
+  });
+
+  test('the pom-pom hangs off the hat tip and bounces while dancing', () => {
+    const rig = buildPerson('lead', 'santa');
+    const pom = rig.root.getObjectByName('pompom') as THREE.Object3D;
+    expect(pom.parent?.name).toBe('hatTip');
+    const seen = new Set<string>();
+    for (let i = 0; i < 120; i++) {
+      const beats = i * FRAME * 2;
+      rig.apply(performerAt(beats, ROUTE, 0, 'upbeat'), 0, beats);
+      seen.add(pom.rotation.x.toFixed(3));
+    }
+    expect(seen.size).toBeGreaterThan(10);
+  });
+
+  test('the pom-pom stays above the shoulders', () => {
+    const rig = buildPerson('lead', 'santa');
+    const pom = rig.root.getObjectByName('pompom') as THREE.Object3D;
+    const world = new THREE.Vector3();
+    for (let beats = 0; beats < 32; beats += 0.25) {
+      rig.apply(performerAt(beats, ROUTE, 0, 'upbeat'), 0, beats);
+      rig.root.updateMatrixWorld(true);
+      pom.getWorldPosition(world);
+      expect(world.y, `beat ${beats}`).toBeGreaterThan(1.3);
+    }
   });
 });
 

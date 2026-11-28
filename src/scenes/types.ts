@@ -70,6 +70,8 @@ export interface SignSpot {
   readonly slot: number;
   /** This one buzzes and drops out now and then, like a failing tube. */
   readonly broken?: boolean;
+  /** Fixed wording that belongs to the place (a station roundel, a market gate); the slot text is ignored. */
+  readonly text?: string;
 }
 
 export interface SceneDef {
