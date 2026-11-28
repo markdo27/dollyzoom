@@ -10,6 +10,7 @@ import type { PaletteKey } from '../palette';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { scaleShots } from './shots';
+import { placeHeroes, type HeroSpot } from './hero-props';
 
 const LEN = 40;
 const W = 6.5; // inner face of the side walls
@@ -322,6 +323,11 @@ function tree(p: PartBuilder): void {
   presents(p, x + 0.9, z + 1.4, 1.3, 80);
 }
 
+/** The scene's hero props (hero-props.ts), clear of the route and the camera lines. */
+const HEROES: readonly HeroSpot[] = [
+  { kind: 'horse', x: 4.95, z: -15, turn: 3 },
+];
+
 function buildWorkshop(): BuiltPart {
   const p = new PartBuilder();
   floor(p);
@@ -332,6 +338,7 @@ function buildWorkshop(): BuiltPart {
   track(p);
   fireplace(p);
   tree(p);
+  placeHeroes(p, HEROES);
   return p.build();
 }
 
@@ -447,6 +454,7 @@ export const workshop: SceneDef = {
     [0.9, -7],
   ],
   extras: EXTRAS,
+  heroes: HEROES,
   followerLane: -0.4,
   orbitRadius: 1.6,
   lights: workshopLights(),

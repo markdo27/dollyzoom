@@ -9,6 +9,7 @@ import type { PaletteKey } from '../palette';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { scaleShots } from './shots';
+import { placeHeroes, type HeroSpot } from './hero-props';
 
 const LEN = 70;
 const ROAD = 7; // asphalt inside, raised sidewalk outside
@@ -297,6 +298,11 @@ function hallBehind(p: PartBuilder): void {
   p.box('beam', [-WING - 4, WING + 4, WALK_H, 12, -LEN - 30, -LEN - 30.4]);
 }
 
+/** The scene's hero props (hero-props.ts), clear of the route and the camera lines. */
+const HEROES: readonly HeroSpot[] = [
+  { kind: 'coconuts', x: -9.2, z: -21.6, y: 0.15, turn: 1 },
+];
+
 function buildBenThanh(): BuiltPart {
   const p = new PartBuilder();
   ground(p);
@@ -310,6 +316,7 @@ function buildBenThanh(): BuiltPart {
   for (const s of [-1, 1]) wing(p, s);
   gate(p);
   hallBehind(p);
+  placeHeroes(p, HEROES);
   return p.build();
 }
 
@@ -404,6 +411,7 @@ export const benthanh: SceneDef = {
     [-1.2, -9],
   ],
   extras: EXTRAS,
+  heroes: HEROES,
   followerLane: -0.42,
   orbitRadius: 3,
   openAir: true,

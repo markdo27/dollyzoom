@@ -2,13 +2,15 @@
 // dressed per look with a hat, an apron or a coat, and the prop that goes with the job: a phone,
 // a newspaper, a hammer, a guitar, a shopping bag, a juice cup, a carrying pole with two baskets,
 // or a wrapped present. Elves are the same figure, smaller, in a tunic with pointed ears and hat.
+// Silhouettes vary too: build (slim to stocky), height, long hair or a bun, a motorbike helmet and
+// a backpack, so a crowd never reads as one figure copied down the street.
 import type { PaletteKey } from '../../palette';
 import type { PartBuilder } from '../../builder';
 import type { ExtraLookId } from '../../extras';
 import { band, boot, ears, face, hand, oxford, sneaker } from './parts';
 import { FOREARM, SHIN, THIGH, UPPER_ARM, joint, type Dress } from './rig';
 
-type Hat = 'none' | 'cap' | 'beanie' | 'bowler' | 'nonla' | 'elf';
+type Hat = 'none' | 'cap' | 'beanie' | 'bowler' | 'nonla' | 'elf' | 'helmet' | 'bun';
 type Prop = 'none' | 'phone' | 'paper' | 'hammer' | 'guitar' | 'bag' | 'cup' | 'pole' | 'parcel';
 type Shoe = 'sneaker' | 'oxford' | 'boot';
 
@@ -31,45 +33,68 @@ export interface ExtraLook {
   readonly propKey: PaletteKey;
   /** Uniform size, 1 = the dancers' 1.78 m. */
   readonly scale: number;
+  /** Build across the body: under 1 slim, over 1 stocky (default 1). */
+  readonly girth?: number;
+  /** Hair down to the collar at the back. */
+  readonly longHair?: boolean;
+  /** A backpack on the back, in this colour. */
+  readonly backpack?: PaletteKey;
+}
+
+/** Girth stays in this range so the arms still clear the body and the locals their spots. */
+export const GIRTH_RANGE = [0.88, 1.2] as const;
+
+/** A look's build across the body, clamped to GIRTH_RANGE. */
+export function girthOf(k: Pick<ExtraLook, 'girth'>): number {
+  const g = k.girth ?? 1;
+  return Number.isFinite(g) ? Math.min(GIRTH_RANGE[1], Math.max(GIRTH_RANGE[0], g)) : 1;
 }
 
 // Big areas avoid dark/slab/poster/sign/yellow, which bloom or vanish in the Noir looks.
 export const EXTRA_LOOKS: Readonly<Record<ExtraLookId, ExtraLook>> = {
   commuter: {
     skin: 'tileAlt', hair: 'door', top: 'accent', bottom: 'trainSkirt', shoe: 'sneaker', shoeKey: 'pillar',
-    sole: 'rail', hat: 'beanie', hatKey: 'trainBody', prop: 'phone', propKey: 'door', scale: 1,
+    sole: 'rail', hat: 'helmet', hatKey: 'trainBody', prop: 'phone', propKey: 'door', scale: 1.03,
+    girth: 0.94, backpack: 'beam',
   },
   reader: {
     skin: 'tileAlt', hair: 'beam', top: 'glass', bottom: 'rail', shoe: 'oxford', shoeKey: 'door',
-    sole: 'beam', hat: 'none', hatKey: 'door', prop: 'paper', propKey: 'wall', scale: 0.97,
+    sole: 'beam', hat: 'none', hatKey: 'door', prop: 'paper', propKey: 'wall', scale: 0.95,
+    girth: 1.14,
   },
   gent: {
     skin: 'tileAlt', hair: 'door', top: 'pillar', bottom: 'rail', shoe: 'oxford', shoeKey: 'door',
-    sole: 'beam', hat: 'bowler', hatKey: 'door', coat: true, prop: 'bag', propKey: 'door', scale: 1.02,
+    sole: 'beam', hat: 'bowler', hatKey: 'door', coat: true, prop: 'bag', propKey: 'door', scale: 1.07,
+    girth: 0.95,
   },
   busker: {
     skin: 'tileAlt', hair: 'beam', top: 'tile', bottom: 'trainSkirt', shoe: 'boot', shoeKey: 'door',
     sole: 'beam', hat: 'beanie', hatKey: 'signal', prop: 'guitar', propKey: 'door', scale: 1,
+    longHair: true,
   },
   banhmi: {
     skin: 'tileAlt', hair: 'door', top: 'wall', bottom: 'trainSkirt', shoe: 'sneaker', shoeKey: 'rail',
-    sole: 'beam', hat: 'cap', hatKey: 'trainBody', apron: 'tile', prop: 'none', propKey: 'tile', scale: 0.95,
+    sole: 'beam', hat: 'cap', hatKey: 'trainBody', apron: 'tile', prop: 'none', propKey: 'tile', scale: 0.93,
+    girth: 1.18,
   },
   juice: {
     skin: 'tileAlt', hair: 'door', top: 'accent', bottom: 'rail', shoe: 'sneaker', shoeKey: 'wall',
-    sole: 'beam', hat: 'nonla', hatKey: 'tile', prop: 'cup', propKey: 'pillar', scale: 0.93,
+    sole: 'beam', hat: 'nonla', hatKey: 'tile', prop: 'cup', propKey: 'pillar', scale: 0.92,
+    longHair: true,
   },
   shopper: {
     skin: 'tileAlt', hair: 'beam', top: 'trainBody', bottom: 'wall', shoe: 'sneaker', shoeKey: 'pillar',
-    sole: 'rail', hat: 'none', hatKey: 'beam', prop: 'bag', propKey: 'signal', scale: 0.96,
+    sole: 'rail', hat: 'bun', hatKey: 'beam', prop: 'bag', propKey: 'signal', scale: 0.96,
+    girth: 1.06,
   },
   tourist: {
     skin: 'tileAlt', hair: 'tile', top: 'glass', bottom: 'pillar', shoe: 'sneaker', shoeKey: 'wall',
-    sole: 'rail', hat: 'cap', hatKey: 'accent', prop: 'phone', propKey: 'door', scale: 1,
+    sole: 'rail', hat: 'cap', hatKey: 'accent', prop: 'phone', propKey: 'door', scale: 1.03,
+    girth: 1.1, backpack: 'tile',
   },
   ganh: {
     skin: 'tileAlt', hair: 'door', top: 'pillar', bottom: 'rail', shoe: 'sneaker', shoeKey: 'beam',
-    sole: 'rail', hat: 'nonla', hatKey: 'tile', prop: 'pole', propKey: 'tile', scale: 0.92,
+    sole: 'rail', hat: 'nonla', hatKey: 'tile', prop: 'pole', propKey: 'tile', scale: 0.9,
   },
   elfGreen: {
     skin: 'tileAlt', hair: 'tile', top: 'trainSkirt', bottom: 'signal', shoe: 'boot', shoeKey: 'trainSkirt',
@@ -81,15 +106,18 @@ export const EXTRA_LOOKS: Readonly<Record<ExtraLookId, ExtraLook>> = {
   },
   office: {
     skin: 'tileAlt', hair: 'door', top: 'wall', bottom: 'door', shoe: 'oxford', shoeKey: 'door',
-    sole: 'beam', hat: 'none', hatKey: 'door', prop: 'cup', propKey: 'pillar', scale: 0.99,
+    sole: 'beam', hat: 'none', hatKey: 'door', prop: 'cup', propKey: 'pillar', scale: 1.04,
+    girth: 0.9, longHair: true,
   },
   raver: {
     skin: 'tileAlt', hair: 'tile', top: 'signal', bottom: 'trainSkirt', shoe: 'sneaker', shoeKey: 'wall',
     sole: 'rail', hat: 'cap', hatKey: 'accent', prop: 'none', propKey: 'door', scale: 0.97,
+    girth: 0.92,
   },
   cyber: {
     skin: 'tileAlt', hair: 'beam', top: 'accent', bottom: 'rail', shoe: 'boot', shoeKey: 'door',
     sole: 'beam', hat: 'beanie', hatKey: 'glass', coat: true, prop: 'phone', propKey: 'door', scale: 1.01,
+    backpack: 'glass',
   },
 };
 
@@ -123,6 +151,17 @@ function drawHat(p: PartBuilder, k: ExtraLook): void {
       break;
     case 'elf':
       p.box('light', [-0.116, 0.116, 0.24, 0.29, -0.116, 0.118]);
+      break;
+    case 'helmet':
+      // The half-shell motorbike helmet, kept on off the bike too: dome, short peak, chin strap.
+      p.box(key, [-0.125, 0.125, 0.2, 0.34, -0.13, 0.12]);
+      p.box(key, [-0.09, 0.09, 0.34, 0.375, -0.1, 0.09]);
+      p.box(key, [-0.1, 0.1, 0.235, 0.255, 0.12, 0.18], false);
+      p.line([-0.115, 0.2, 0.03], [-0.07, 0.04, 0.08]);
+      p.line([0.115, 0.2, 0.03], [0.07, 0.04, 0.08]);
+      break;
+    case 'bun':
+      p.box(k.hair, [-0.06, 0.06, 0.27, 0.38, -0.17, -0.06]);
       break;
     default:
       break;
@@ -212,14 +251,18 @@ function shoe(p: PartBuilder, k: ExtraLook, side: number): void {
 export function dressExtra(k: ExtraLook): Dress {
   return (sk, hang) => {
     const { torso, neck } = sk;
+    // A stocky build widens the body and pushes the belly forward; a slim one narrows both.
+    const g = girthOf(k);
+    const w = (x: number) => x * g;
+    const front = (z: number) => z + (g - 1) * 0.2;
     hang(torso, (p) => {
-      p.box(k.top, [-0.24, 0.24, -0.04, 0.58, -0.13, 0.12]);
+      p.box(k.top, [w(-0.24), w(0.24), -0.04, 0.58, -0.13, front(0.12)]);
       p.box(k.top, [-0.09, 0.09, 0.54, 0.62, -0.11, 0.1]);
-      p.box(k.bottom, [-0.245, 0.245, -0.06, 0.06, -0.135, 0.125], false);
+      p.box(k.bottom, [w(-0.245), w(0.245), -0.06, 0.06, -0.135, front(0.125)], false);
       if (k.apron) {
-        p.box(k.apron, [-0.17, 0.17, -0.34, 0.46, 0.12, 0.135]);
-        p.line([-0.17, 0.46, 0.136], [-0.09, 0.6, 0.11]);
-        p.line([0.17, 0.46, 0.136], [0.09, 0.6, 0.11]);
+        p.box(k.apron, [w(-0.17), w(0.17), -0.34, 0.46, front(0.12), front(0.135)]);
+        p.line([w(-0.17), 0.46, front(0.136)], [-0.09, 0.6, 0.11]);
+        p.line([w(0.17), 0.46, front(0.136)], [0.09, 0.6, 0.11]);
       }
       if (k.elf) {
         p.box('door', [-0.25, 0.25, 0.02, 0.09, -0.14, 0.13]);
@@ -227,8 +270,16 @@ export function dressExtra(k: ExtraLook): Dress {
         p.box('light', [-0.12, 0.12, 0.54, 0.6, -0.12, 0.125]);
       }
       if (k.coat) {
-        p.box(k.top, [-0.255, 0.255, -0.06, 0.6, -0.14, 0.13]);
-        p.box('door', [-0.012, 0.012, 0.05, 0.5, 0.13, 0.136], false);
+        p.box(k.top, [w(-0.255), w(0.255), -0.06, 0.6, -0.14, front(0.13)]);
+        p.box('door', [-0.012, 0.012, 0.05, 0.5, front(0.13), front(0.136)], false);
+      }
+      if (k.backpack) {
+        p.box(k.backpack, [-0.17, 0.17, 0.12, 0.52, -0.28, -0.13]);
+        p.box(k.backpack, [-0.12, 0.12, 0.16, 0.32, -0.31, -0.28], false);
+        // Straps over the shoulders, down the chest.
+        for (const x of [-0.13, 0.13]) {
+          p.box(k.backpack, [w(x) - 0.02, w(x) + 0.02, 0.12, 0.6, front(0.12), front(0.135)], false);
+        }
       }
     });
 
@@ -237,7 +288,7 @@ export function dressExtra(k: ExtraLook): Dress {
     if (skirt) {
       const len = k.coat ? 0.42 : 0.2;
       hang(skirt, (p) => {
-        p.box(k.top, [-0.26, 0.26, -len, 0.02, -0.15, k.coat ? 0.135 : 0.14]);
+        p.box(k.top, [w(-0.26), w(0.26), -len, 0.02, -0.15, front(k.coat ? 0.135 : 0.14)]);
         if (k.elf) for (const x of [-0.2, -0.07, 0.07, 0.2]) p.box('yellow', [x - 0.03, x + 0.03, -len - 0.03, -len + 0.01, 0.1, 0.145], false);
       });
     }
@@ -257,6 +308,7 @@ export function dressExtra(k: ExtraLook): Dress {
       // Hair at the back and sides, under any hat.
       p.box(k.hair, [-0.106, 0.106, 0.17, 0.3, -0.108, 0.02]);
       p.box(k.hair, [-0.104, 0.104, 0.27, 0.305, -0.1, 0.09]);
+      if (k.longHair) p.box(k.hair, [-0.11, 0.11, -0.02, 0.2, -0.115, -0.03]);
       drawHat(p, k);
     });
 
@@ -274,7 +326,7 @@ export function dressExtra(k: ExtraLook): Dress {
 
     for (const limb of sk.limbs) {
       const s = limb.side;
-      hang(limb.thigh, (p) => p.box(k.bottom, [-0.085, 0.085, -THIGH, 0.02, -0.1, 0.085]));
+      hang(limb.thigh, (p) => p.box(k.bottom, [w(-0.085), w(0.085), -THIGH, 0.02, -0.1, 0.085]));
       hang(limb.knee, (p) => p.box(k.bottom, [-0.074, 0.074, -SHIN + 0.04, 0.02, -0.088, 0.074]));
       hang(limb.ankle, (p) => shoe(p, k, s));
       hang(limb.shoulder, (p) => p.box(k.top, [-0.066, 0.066, -UPPER_ARM, 0.045, -0.08, 0.075]));

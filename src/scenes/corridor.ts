@@ -5,6 +5,7 @@ import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { scaleShots } from './shots';
+import { placeHeroes, type HeroSpot } from './hero-props';
 
 const W = 2.7; // half width of the walkable corridor
 const H = 3.0; // ceiling height
@@ -152,6 +153,12 @@ function farEnd(p: PartBuilder): void {
   p.box('light', [-0.3, 0.3, 2.58, 2.7, z + 0.15, z + 0.14], false);
 }
 
+/** The scene's hero props (hero-props.ts), clear of the route and the camera lines. */
+const HEROES: readonly HeroSpot[] = [
+  { kind: 'cooler', x: 2.4, z: -16, turn: 3 },
+  { kind: 'copier', x: 2.3, z: -23.5, turn: 3 },
+];
+
 function buildCorridor(): BuiltPart {
   const p = new PartBuilder();
   shell(p);
@@ -164,6 +171,7 @@ function buildCorridor(): BuiltPart {
   ceilingServices(p);
   wallFurniture(p);
   farEnd(p);
+  placeHeroes(p, HEROES);
   return p.build();
 }
 
@@ -230,6 +238,7 @@ export const corridor: SceneDef = {
     [-1.15, -8],
   ],
   extras: EXTRAS,
+  heroes: HEROES,
   followerLane: -0.45,
   orbitRadius: 2.2,
   orbitClearance: 1.2,

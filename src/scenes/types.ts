@@ -5,6 +5,7 @@ import type { Aspect } from '../config';
 import type { PaletteKey } from '../palette';
 import type { TrainTrip } from '../timeline';
 import type { ExtraSpot } from '../extras';
+import type { HeroSpot } from './hero-props';
 
 export interface SceneFraming {
   /** Half height of the window on the aim plane, metres. */
@@ -114,4 +115,6 @@ export interface SceneDef {
   readonly filmKeys?: Readonly<Partial<Record<PaletteKey, number>>>;
   /** Secondary characters living in the set (src/extras.ts). Each must stand clear of the route. */
   readonly extras?: readonly ExtraSpot[];
+  /** Detailed set pieces built into the set (src/scenes/hero-props.ts), clear of the route and camera. */
+  readonly heroes?: readonly HeroSpot[];
 }

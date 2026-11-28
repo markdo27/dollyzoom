@@ -3,6 +3,7 @@ import { cameraPose, type Bounds, type Shot } from './camera-math';
 import { DEFAULTS, OUTPUTS, VERTIGO_FOV, type Aspect } from './config';
 import { PALETTES, blendPalettes, isFilm, paletteBlendAt } from './palette';
 import { createSceneView } from './scene';
+import { glbName } from './gltf-export';
 import { SCENES, SCENE_IDS, type SceneDef, type SceneId } from './scenes';
 import { createSongBar } from './song-bar';
 import { SOURCE_URL } from './ui/strudel-panel';
@@ -1016,6 +1017,23 @@ async function copyShareLink(): Promise<void> {
   }
 }
 
+/** Saves the frame on screen as a binary glTF. */
+async function downloadGlb(): Promise<void> {
+  const btn = $<HTMLButtonElement>('exportGlb');
+  const info = $('glbInfo');
+  btn.disabled = true;
+  try {
+    const glb = await view.exportGlb();
+    downloadBlob(new Blob([glb], { type: 'model/gltf-binary' }), glbName(settings.scene, settings.dancer, beats));
+    info.textContent = `Saved ${(glb.byteLength / 1048576).toFixed(1)} MB. Colours come out flat (unlit), like on screen.`;
+  } catch (err) {
+    console.error('glTF export failed', err);
+    setStatus('Could not build the 3D file. Try again, or reload the page.');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 function tap(): void {
   const now = performance.now() / 1000;
   taps = [...taps.slice(-7), now];
@@ -1184,6 +1202,7 @@ function bind(): void {
     btn.addEventListener('click', () => update({ aspect: btn.dataset.aspect as Aspect })),
   );
   $('shareLink').addEventListener('click', () => void copyShareLink());
+  $('exportGlb').addEventListener('click', () => void downloadGlb());
   $<HTMLSelectElement>('recordBeats').addEventListener('change', (e) => update({ recordBeats: Number((e.target as HTMLSelectElement).value) }));
   playBtn.addEventListener('click', () => setPlaying(!playing));
   $('bigPlay').addEventListener('click', () => setPlaying(true));

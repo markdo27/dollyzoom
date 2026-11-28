@@ -6,6 +6,7 @@ import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
+import { placeHeroes, type HeroSpot } from './hero-props';
 
 const LENGTH = 96;
 const LEFT = -7.2;
@@ -181,6 +182,11 @@ function platformFurniture(p: PartBuilder): void {
   for (const z of [-30, -62]) hangingSign(p, z);
 }
 
+/** The scene's hero props (hero-props.ts), clear of the route and the camera lines. */
+const HEROES: readonly HeroSpot[] = [
+  { kind: 'vending', x: -6.75, z: -25, y: FLOOR, turn: 1 },
+];
+
 function buildStation(): BuiltPart {
   const p = new PartBuilder();
   shell(p);
@@ -196,6 +202,7 @@ function buildStation(): BuiltPart {
   services(p);
   doorFrames(p);
   platformFurniture(p);
+  placeHeroes(p, HEROES);
   return p.build();
 }
 
@@ -273,6 +280,7 @@ export const station: SceneDef = {
     [1.1, -5.8],
   ],
   extras: EXTRAS,
+  heroes: HEROES,
   followerLane: -0.25,
   orbitRadius: 3.5,
   lights: STATION_LIGHTS,

@@ -9,6 +9,7 @@ import type { PaletteKey } from '../palette';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { scaleShots } from './shots';
+import { placeHeroes, type HeroSpot } from './hero-props';
 
 const LEN = 90;
 const L = LEN;
@@ -251,6 +252,11 @@ function farEnd(p: PartBuilder): void {
   p.box('beam', [-2.0, -0.2, FLOOR, 2.3, -L + 0.03, -L], false);
 }
 
+/** The scene's hero props (hero-props.ts), clear of the route and the camera lines. */
+const HEROES: readonly HeroSpot[] = [
+  { kind: 'ticket', x: -2.75, z: -28.5, y: FLOOR, turn: 1 },
+];
+
 function buildTube(): BuiltPart {
   const p = new PartBuilder();
   bore(p);
@@ -263,6 +269,7 @@ function buildTube(): BuiltPart {
   benches(p);
   for (const z of [-8.5, -46]) indicator(p, z);
   farEnd(p);
+  placeHeroes(p, HEROES);
   return p.build();
 }
 
@@ -370,7 +377,7 @@ const EXTRAS: readonly ExtraSpot[] = [
   { x: -2.6, z: -36, yaw: Math.PI / 2, look: 'busker', act: 'busk' },
   // The deep end stays near the wall: a telephoto shot stacks anything on the axis right
   // behind the lead, so the middle of the platform is kept clear past the busker.
-  { x: -2.4, z: -42, yaw: Math.PI, look: 'reader', act: 'walk', to: [-2.4, -58], seed: 4 },
+  { x: -2.35, z: -42, yaw: Math.PI, look: 'reader', act: 'walk', to: [-2.35, -58], seed: 4 },
 ];
 
 export const tube: SceneDef = {
@@ -395,6 +402,7 @@ export const tube: SceneDef = {
     [0.3, -8],
   ],
   extras: EXTRAS,
+  heroes: HEROES,
   followerLane: -0.4,
   orbitRadius: 1.6,
   lights: tubeLights(),

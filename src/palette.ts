@@ -37,10 +37,10 @@ export const PALETTES: readonly Palette[] = [
     line: 0x1d2126,
     colors: {
       wall: 0xe4e7f1, tile: 0xdde1ee, tileAlt: 0xb4b0a6, floor: 0xa3b7cc, slab: 0x3a3e43,
-      stairs: 0x4c5058, pillar: 0xf0f1f6, accent: 0x5b56e8, yellow: 0xf0d343,
+      stairs: 0x4c5058, pillar: 0xf0f1f6, accent: 0x6461c2, yellow: 0xf0d343,
       ceiling: 0x8d9298, beam: 0x6b7077, light: 0xffffff, dark: 0x141819, track: 0x3a3e44,
       sleeper: 0x5d6268, rail: 0x9aa0a6, trainBody: 0xc8cbd2, trainWindow: 0x2a2e35,
-      trainSkirt: 0x4a44d2, door: 0x3d4148, glass: 0x707780, sign: 0xf5f5f1, poster: 0x2f3338,
+      trainSkirt: 0x4f4db3, door: 0x3d4148, glass: 0x707780, sign: 0xf5f5f1, poster: 0x2f3338,
       signal: 0xff3d5a,
     },
   },

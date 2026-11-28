@@ -8,6 +8,7 @@ import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { scaleShots } from './shots';
+import { placeHeroes, type HeroSpot } from './hero-props';
 
 const W = 4.4; // half width of the alley floor
 const DEEP = 12; // tenement depth behind each brick wall
@@ -183,12 +184,19 @@ function elevatedTrestle(p: PartBuilder): void {
   }
 }
 
+/** The scene's hero props (hero-props.ts), clear of the route and the camera lines. */
+const HEROES: readonly HeroSpot[] = [
+  { kind: 'hydrant', x: 3.95, z: -22.5, y: CURB_H, turn: 3 },
+  { kind: 'newsbox', x: -3.95, z: -18.5, y: CURB_H, turn: 1 },
+];
+
 function buildAlley(): BuiltPart {
   const p = new PartBuilder();
   ground(p);
   tenements(p);
   alleyProps(p);
   elevatedTrestle(p);
+  placeHeroes(p, HEROES);
   return p.build();
 }
 
@@ -271,6 +279,7 @@ export const alley: SceneDef = {
     [-0.55, -9],
   ],
   extras: EXTRAS,
+  heroes: HEROES,
   followerLane: -0.42,
   orbitRadius: 2.0,
   openAir: true,

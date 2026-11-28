@@ -7,7 +7,7 @@ import { VERTIGO_FOV } from '../src/config';
 import { attentionOf, extraAt, moverNear, walkLegBeats, type ExtraSpot, type ExtraWorld } from '../src/extras';
 import { laneOffset, routeLength, routePoint } from '../src/route';
 import { SCENES } from '../src/scenes';
-import { EXTRA_LOOKS } from '../src/scenes/dancers/extra';
+import { EXTRA_LOOKS, girthOf } from '../src/scenes/dancers/extra';
 import { buildExtra } from '../src/scenes/extra-rig';
 import type { SceneDef } from '../src/scenes/types';
 
@@ -22,6 +22,7 @@ const MARGIN = 0.15;
 const GROUND_TOP = 0.16;
 /** Standing body column, scaled by the look: radius and height above the feet. */
 const STAND_R = 0.28;
+const BACKPACK_R = 0.31;
 const STAND_TOP = 1.85;
 /** Sitting: only the torso and head band is tested, the legs go under or over the seat edge. */
 const SIT_R = 0.2;
@@ -84,10 +85,12 @@ function stations(s: ExtraSpot): [number, number][] {
 
 /** The body as a box at one station, for collisions and sightlines. */
 function bodyBox(s: ExtraSpot, x: number, z: number): Box {
-  const k = EXTRA_LOOKS[s.look].scale;
+  const look = EXTRA_LOOKS[s.look];
+  const k = look.scale;
   const g = s.y ?? 0;
   if (s.act === 'sit') return [x - SIT_R, x + SIT_R, SIT_BAND[0] + g, SIT_BAND[1] + g, z - SIT_R, z + SIT_R];
-  const r = STAND_R * k;
+  // A stocky build or a backpack (0.31 m behind the spine) takes more room than the plain column.
+  const r = STAND_R * k * Math.max(1, girthOf(look), look.backpack ? BACKPACK_R / STAND_R : 1);
   return [x - r, x + r, g + GROUND_TOP, g + STAND_TOP * k, z - r, z + r];
 }
 

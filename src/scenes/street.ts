@@ -6,6 +6,7 @@ import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
+import { placeHeroes, type HeroSpot } from './hero-props';
 
 type Vec3 = [number, number, number];
 
@@ -196,6 +197,11 @@ function busStopAndLights(p: PartBuilder): void {
   p.box('signal', [-(WALK - 0.12), -(WALK - 1.9), 4.6, 5.3, -34.2, -34.34]);
 }
 
+/** The scene's hero props (hero-props.ts), clear of the route and the camera lines. */
+const HEROES: readonly HeroSpot[] = [
+  { kind: 'teastall', x: -6.2, z: -11, y: 0.15, turn: 1 },
+];
+
 function buildStreet(): BuiltPart {
   const p = new PartBuilder();
   ground(p);
@@ -204,6 +210,7 @@ function buildStreet(): BuiltPart {
   busStopAndLights(p);
   scooters(p);
   parkedCars(p);
+  placeHeroes(p, HEROES);
   return p.build();
 }
 
@@ -287,6 +294,7 @@ export const street: SceneDef = {
     [-0.2, -10],
   ],
   extras: EXTRAS,
+  heroes: HEROES,
   followerLane: -0.55,
   orbitRadius: 3.5,
   orbitClearance: 2.2,

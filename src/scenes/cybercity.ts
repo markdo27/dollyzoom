@@ -8,6 +8,7 @@ import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
+import { placeHeroes, type HeroSpot } from './hero-props';
 
 const DECK_W = 8.2;
 const DROP = -28;
@@ -131,11 +132,17 @@ function arcologiesAndSpire(p: PartBuilder): void {
   }
 }
 
+/** The scene's hero props (hero-props.ts), clear of the route and the camera lines. */
+const HEROES: readonly HeroSpot[] = [
+  { kind: 'kiosk', x: 7, z: -12, turn: 3 },
+];
+
 function buildCyberCity(): BuiltPart {
   const p = new PartBuilder();
   skywayDeck(p);
   pylonsAndBridges(p);
   arcologiesAndSpire(p);
+  placeHeroes(p, HEROES);
   return p.build();
 }
 
@@ -212,6 +219,7 @@ export const cybercity: SceneDef = {
     [1.8, -10],
   ],
   extras: EXTRAS,
+  heroes: HEROES,
   followerLane: -0.7,
   orbitRadius: 5,
   openAir: true,

@@ -9,6 +9,7 @@ import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { scaleShots } from './shots';
+import { placeHeroes, type HeroSpot } from './hero-props';
 
 type Vec3 = readonly [number, number, number];
 type StallKind = 'pho' | 'grill' | 'fruit' | 'clothes' | 'drinks';
@@ -493,6 +494,11 @@ function gateAndFarEnd(p: PartBuilder): void {
   p.box('beam', [-3, 3, WALK_H, 2.9, -LEN, -LEN + 0.1]);
 }
 
+/** The scene's hero props (hero-props.ts), clear of the route and the camera lines. */
+const HEROES: readonly HeroSpot[] = [
+  { kind: 'canecart', x: 5.2, z: -38.5, y: WALK_H, turn: 3 },
+];
+
 function buildMarket(): BuiltPart {
   const p = new PartBuilder();
   ground(p);
@@ -503,6 +509,7 @@ function buildMarket(): BuiltPart {
   festoons(p);
   phoCart(p);
   gateAndFarEnd(p);
+  placeHeroes(p, HEROES);
   return p.build();
 }
 
@@ -592,6 +599,7 @@ export const market: SceneDef = {
     [-0.1, -9],
   ],
   extras: EXTRAS,
+  heroes: HEROES,
   followerLane: -0.42,
   orbitRadius: 3,
   openAir: true,

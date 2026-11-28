@@ -4,6 +4,8 @@ const TAB_KEY = 'dollyzoom.tab';
 
 const NEXT_KEYS = new Set(['ArrowDown', 'ArrowRight']);
 const PREV_KEYS = new Set(['ArrowUp', 'ArrowLeft']);
+/** Tabs that were folded into another one: a remembered old tab opens its new home. */
+const MOVED_TABS: Readonly<Record<string, string>> = { motion: 'camera' };
 
 export function initTabs(panel: HTMLElement, onChange?: (tab: string) => void): void {
   const buttons = [...panel.querySelectorAll<HTMLButtonElement>('.tabs [data-tab]')];
@@ -65,6 +67,7 @@ export function initTabs(panel: HTMLElement, onChange?: (tab: string) => void): 
   let saved: string | null = null;
   try {
     saved = localStorage.getItem(TAB_KEY);
+    if (saved && saved in MOVED_TABS) saved = MOVED_TABS[saved];
   } catch {
     saved = null;
   }

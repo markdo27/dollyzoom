@@ -15,6 +15,8 @@ import { createAtmosphere, type Atmosphere } from './atmosphere';
 import { createStageLights, type StageLights } from './lighting';
 import { buildExtra, type ExtraRig } from './scenes/extra-rig';
 import { createSky } from './sky';
+import { applyRim, rimAmountFor, rimUniforms } from './rim';
+import { exportScene, writeGlb } from './gltf-export';
 
 export interface CastFrame {
   readonly lead: Performer | null;
@@ -71,6 +73,8 @@ export interface SceneView {
   /** Text for the four sign slots (empty string = dark sign). */
   setSigns(texts: readonly string[]): void;
   render(pose: CameraPose, fx?: LensFrame): void;
+  /** The set, cast and signs as they stand on the last rendered frame, with its camera, as a .glb. */
+  exportGlb(): Promise<ArrayBuffer>;
   dispose(): void;
 }
 
@@ -83,6 +87,8 @@ const COLOUR_HAZE = 0.55;
 const CINE_HAZE = 0.26;
 /** How far the colour-palette haze lifts from the dark key toward the floor tone (distant air). */
 const CINE_AIR_LIFT = 0.35;
+/** How far the lead's rim light leans from the palette's light toward its floor colour. */
+const RIM_TINT = 0.25;
 
 function disposeObject(obj: THREE.Object3D): void {
   obj.traverse((o) => {
@@ -157,6 +163,8 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     hazeAir.setHex(c.colors.floor, THREE.SRGBColorSpace).lerp(hazeDark, 1 - CINE_AIR_LIFT);
     hazeUniforms.hazeColor.value.copy(hazeDark);
     sky.setColors(hazeDark, skyFloor.setHex(c.colors.floor, THREE.SRGBColorSpace));
+    // The rim takes the palette's light, warmed a little toward its floor so it sits in the set.
+    rimUniforms.rimColor.value.setHex(c.colors.light, THREE.SRGBColorSpace).lerp(skyFloor, RIM_TINT);
     signage?.setColors(c);
     stage?.setColors(c);
   };
@@ -199,6 +207,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       extras = (def.extras ?? []).map(buildExtra);
       for (const e of extras) e.root.visible = false;
       lead = buildPerson('lead', dancer);
+      applyRim(lead.parts);
       follower = buildPerson('shadow', dancer);
       lead.root.visible = false;
       follower.root.visible = false;
@@ -223,6 +232,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       if (!lead || !follower) return;
       const old = [lead, follower];
       const next = [buildPerson('lead', id), buildPerson('shadow', id)];
+      applyRim(next[0].parts);
       const oldParts = new Set(old.flatMap((r) => r.parts));
       const oldRoots = new Set<THREE.Object3D>(old.map((r) => r.root));
       old.forEach((rig, i) => {
@@ -236,6 +246,10 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       [lead, follower] = next;
       scene.add(lead.root, follower.root);
       if (lastColors) setColors(lastColors);
+    },
+    exportGlb() {
+      const shaded = new Set<THREE.Object3D>([atmosphere?.group, stage?.group].filter((g): g is THREE.Group => g !== undefined));
+      return writeGlb(exportScene(roots.filter((r) => !shaded.has(r)), camera));
     },
     setSigns(texts) {
       signTexts = [...texts];
@@ -300,6 +314,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       hazeUniforms.hazeFar.value = Math.min(125, sceneDepth * 0.78) * closer;
       atmosphere?.update({ noir, cine, selectiveColor, beats: fx.beats ?? 0, aimZ, fog });
       stage?.update({ cine, noir, aimZ, lead: leadSpot, groundY: castGroundY });
+      rimUniforms.rimAmount.value = rimAmountFor(noir);
       signage?.update(fx.beats ?? 0);
 
       const look = {

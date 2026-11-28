@@ -7,6 +7,7 @@ import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
+import { placeHeroes, type HeroSpot } from './hero-props';
 
 const ROOF_W = 9;
 const ROOF_LEN = 46;
@@ -207,12 +208,19 @@ function skylineAndMoon(p: PartBuilder): void {
   p.box('light', [mx - 2.6, mx + 2.6, my - 5.4, my + 5.4, mz - 0.35, mz + 0.02], false);
 }
 
+/** The scene's hero props (hero-props.ts), clear of the route and the camera lines. */
+const HEROES: readonly HeroSpot[] = [
+  { kind: 'dish', x: 6.8, z: -22.5, turn: 3 },
+  { kind: 'condensers', x: -7.6, z: -32, turn: 1 },
+];
+
 function buildRooftop(): BuiltPart {
   const p = new PartBuilder();
   roofDeck(p);
   penthouseAndWaterTower(p);
   billboardAndGantry(p);
   skylineAndMoon(p);
+  placeHeroes(p, HEROES);
   return p.build();
 }
 
@@ -299,6 +307,7 @@ export const rooftop: SceneDef = {
     [2.2, -11],
   ],
   extras: EXTRAS,
+  heroes: HEROES,
   followerLane: -0.65,
   orbitRadius: 5,
   openAir: true,
