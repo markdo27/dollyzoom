@@ -1,5 +1,6 @@
 // Pure helpers for the Strudel music source: tempo maths and turning an offline render into a
-// seamless loop. No Web Audio here, so these run in tests.
+// seamless, mastered loop. No Web Audio here, so these run in tests.
+import { masterLayers } from './master';
 
 /** Bars rendered per loop. 32 bars = 128 beats, the length of the built-in songs and of Story. */
 export const STRUDEL_BARS = 32;
@@ -47,6 +48,26 @@ export function peakOf(channels: readonly Float32Array[]): number {
     }
   }
   return peak;
+}
+
+/** Soft-clip glue on the loop, set on a render scaled to a peak of 1 (the built-in tracks use 0.9-1.1). */
+export const STRUDEL_DRIVE = 1;
+
+/**
+ * Masters a loop the way the built-in tracks are: soft-clip glue, DC blocking, loudness matched to
+ * TARGET_LUFS and a true-peak limiter, all wrapping round the loop so the seam stays seamless. The
+ * raw level does not matter, so a pattern sits at the same loudness as every other song. Returns
+ * new arrays; the input is left as it was.
+ */
+export function masterLoop(channels: readonly Float32Array[], sampleRate: number): Float32Array<ArrayBuffer>[] {
+  if (channels.length < 1 || channels.length > 2) throw new Error('A loop has one or two channels.');
+  const peak = peakOf(channels);
+  if (!(peak >= STRUDEL_SILENCE)) throw new Error('The pattern rendered silent.');
+  const scaled = channels.map((ch) => Float32Array.from(ch, (v) => v / peak));
+  const [l, r = l.slice()] = scaled;
+  const silent = { l: new Float32Array(l.length), r: new Float32Array(l.length) };
+  const { rest } = masterLayers({ drums: silent, music: { l, r } }, STRUDEL_DRIVE, sampleRate);
+  return channels.length === 1 ? [rest.left] : [rest.left, rest.right];
 }
 
 /** Gain that brings `peak` under STRUDEL_PEAK; 1 when it already fits. Never boosts. */

@@ -5,10 +5,12 @@ import {
   STRUDEL_PEAK,
   foldTail,
   loopSeconds,
+  masterLoop,
   peakOf,
   safeGain,
   strudelCps,
 } from '../src/audio/strudel-loop';
+import { PEAK_CEILING, TARGET_LUFS, measureLufs, truePeak } from '../src/audio/master';
 import { DEFAULT_STRUDEL_PRESET, OFFLINE_SOUNDS, STRUDEL_PRESETS, presetById } from '../src/audio/strudel-presets';
 
 describe('strudel tempo', () => {
@@ -54,6 +56,49 @@ describe('loudness guard', () => {
   it('only ever turns down', () => {
     expect(safeGain(0.5)).toBe(1);
     expect(safeGain(1.9) * 1.9).toBeCloseTo(STRUDEL_PEAK);
+  });
+});
+
+describe('masterLoop', () => {
+  const SR = 44100;
+  /** Four kicks a second over a bass tone and noise, at any raw level. */
+  const groove = (level: number): Float32Array[] =>
+    [0, 1].map((ch) => {
+      const out = new Float32Array(SR * 6);
+      for (let i = 0; i < out.length; i++) {
+        const t = i / SR;
+        const k = t % 0.25;
+        const kick = Math.sin(2 * Math.PI * (50 + 120 * Math.exp(-k * 40)) * k) * Math.exp(-k * 9);
+        const bass = 0.35 * Math.sin(2 * Math.PI * 55 * t + ch);
+        const hat = 0.08 * Math.sin(i * 12.9898 + ch * 78.233) * Math.exp(-((t + 0.125) % 0.25) * 60);
+        out[i] = level * (kick + bass + hat);
+      }
+      return out;
+    });
+
+  it('lands on the loudness target under the peak ceiling, like the built-in tracks', () => {
+    const [l, r] = masterLoop(groove(3), SR);
+    expect(Math.abs(measureLufs(l, r, SR) - TARGET_LUFS)).toBeLessThan(1);
+    expect(truePeak(l, r)).toBeLessThanOrEqual(PEAK_CEILING * 1.01);
+  });
+
+  it('does not depend on how loud the raw render came out', () => {
+    const [a] = masterLoop(groove(0.05), SR);
+    const [b] = masterLoop(groove(4), SR);
+    expect(Math.abs(measureLufs(a, a, SR) - measureLufs(b, b, SR))).toBeLessThan(0.2);
+  });
+
+  it('leaves the input alone and keeps the channel count', () => {
+    const src = groove(2);
+    const copy = src.map((c) => c.slice());
+    const out = masterLoop(src, SR);
+    expect(out).toHaveLength(2);
+    expect(src).toEqual(copy);
+    expect(masterLoop([src[0]], SR)).toHaveLength(1);
+  });
+
+  it('rejects silence', () => {
+    expect(() => masterLoop([new Float32Array(SR)], SR)).toThrow();
   });
 });
 

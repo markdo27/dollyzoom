@@ -42,6 +42,10 @@ export interface LensFrame {
   readonly yaw?: number;
   /** 0..1 orbit weight: the haze also covers the set in front of the aim plane. */
   readonly orbit?: number;
+  /** Eye-candy camera moves (src/cam-fx.ts): sideways and radial smear, and frame smear. */
+  readonly blurX?: number;
+  readonly blurRadial?: number;
+  readonly smear?: number;
 }
 
 export interface SceneView {
@@ -269,7 +273,16 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       stage?.update({ cine, noir, aimZ, lead: leadSpot, groundY: castGroundY });
       signage?.update(fx.beats ?? 0);
 
-      const look = { tiltShift: fx.tiltShift ?? 0, noir, echo: fx.echo ?? 0, selectiveColor, post: fx.post };
+      const look = {
+        tiltShift: fx.tiltShift ?? 0,
+        noir,
+        echo: fx.echo ?? 0,
+        selectiveColor,
+        post: fx.post,
+        blurX: fx.blurX,
+        blurRadial: fx.blurRadial,
+        smear: fx.smear,
+      };
       // With no look on, the plain path keeps the original antialiased output exactly.
       if (postActive(look)) post.render(scene, camera, look);
       else renderer.render(scene, camera);

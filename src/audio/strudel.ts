@@ -11,8 +11,8 @@ import {
   STRUDEL_SILENCE,
   STRUDEL_TAIL_BARS,
   foldTail,
+  masterLoop,
   peakOf,
-  safeGain,
   strudelCps,
 } from './strudel-loop';
 
@@ -156,9 +156,10 @@ async function renderNow(code: string, bpm: number): Promise<StrudelRender> {
   const looped = foldTail(channels, loopFrames);
   const peak = peakOf(looped);
   if (peak < STRUDEL_SILENCE) throw new Error(warning ? `No sound: ${warning}` : 'The pattern rendered silent.');
-  const gain = safeGain(peak);
+  // Mastered like the built-in tracks (glue, -14 LUFS, true-peak limit), so every song sits level.
+  const mastered = masterLoop(looped, SAMPLE_RATE);
   const buffer = new AudioBuffer({ length: loopFrames, numberOfChannels: CHANNELS, sampleRate: SAMPLE_RATE });
-  looped.forEach((ch, i) => buffer.copyToChannel(gain === 1 ? ch : ch.map((v) => v * gain), i));
+  mastered.forEach((ch, i) => buffer.copyToChannel(ch, i));
   return { buffer, bpm, events: haps.length, warning };
 }
 

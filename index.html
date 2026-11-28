@@ -153,6 +153,25 @@
               </label>
             </fieldset>
 
+            <fieldset data-tab="motion">
+              <legend>Eye candy</legend>
+              <p class="hint">Camera moves that take turns and land on the downbeat of a phrase.</p>
+              <label class="check"><input id="camFx-whip" type="checkbox" role="switch" /> Whip pan</label>
+              <label class="check"><input id="camFx-crash" type="checkbox" role="switch" /> Crash zoom</label>
+              <label class="check"><input id="camFx-ramp" type="checkbox" role="switch" /> Speed ramp + step-print</label>
+              <label class="check"><input id="camFx-snorri" type="checkbox" role="switch" /> Snorricam</label>
+              <label class="check"><input id="camFx-freeze" type="checkbox" role="switch" /> Freeze frame + echo</label>
+              <label class="field">One move every
+                <select id="camFxEvery">
+                  <option value="1">1 bar</option>
+                  <option value="2">2 bars</option>
+                  <option value="4">4 bars</option>
+                  <option value="8">8 bars</option>
+                </select>
+              </label>
+              <p id="camFxInfo" class="hint"></p>
+            </fieldset>
+
             <!-- Camera -->
             <fieldset data-tab="camera">
               <legend>Auto director</legend>

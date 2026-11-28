@@ -4,6 +4,7 @@ import { MAX_BPM, MIN_BPM } from './timeline';
 import { PALETTES } from './palette';
 import { SCENE_IDS, type SceneId } from './scenes/ids';
 import { MAX_PUNCH, MAX_ROLL_DEG } from './lens-fx';
+import { CAM_FX_EVERY, CAM_FX_IDS, type CamFxId } from './cam-fx';
 import { sanitizeAdjust, type CameraAdjust } from './camera-adjust';
 import { DANCE_STYLE_IDS, type DanceStyle } from './dance';
 import { DEFAULT_POST, sanitizePost, type PostSettings } from './post-settings';
@@ -33,6 +34,10 @@ export interface Settings {
   readonly rollDeg: number;
   /** Zoom punch on every beat, as a crop fraction (0 = off). */
   readonly punch: number;
+  /** Eye-candy camera moves that take turns at the end of each phrase. */
+  readonly camFx: Readonly<Record<CamFxId, boolean>>;
+  /** Bars between two eye-candy moves. */
+  readonly camFxEvery: number;
   /** Tilt-shift miniature strength per scene, 0 (off) to 1. */
   readonly tiltShift: Readonly<Record<SceneId, number>>;
   /** With the miniature on, the moving things step at a stop-motion frame rate. */
@@ -94,6 +99,11 @@ function sanitizeTiltShift(raw: unknown): Record<SceneId, number> {
   ) as Record<SceneId, number>;
 }
 
+function sanitizeCamFx(raw: unknown): Record<CamFxId, boolean> {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries(CAM_FX_IDS.map((id) => [id, r[id] === true])) as Record<CamFxId, boolean>;
+}
+
 function sanitizeHighAngle(raw: unknown): Record<SceneId, boolean> {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   return Object.fromEntries(SCENE_IDS.map((id) => [id, r[id] === true])) as Record<SceneId, boolean>;
@@ -106,6 +116,8 @@ export const DEFAULT_SETTINGS: Settings = {
   vertigoBeats: 8,
   rollDeg: 25,
   punch: 0.12,
+  camFx: sanitizeCamFx(null),
+  camFxEvery: 2,
   tiltShift: sanitizeTiltShift(null),
   stopMotion: true,
   partner: true,
@@ -158,6 +170,8 @@ export function sanitize(raw: unknown): Settings {
     vertigoBeats: Math.round(num(r.vertigoBeats, 4, 32, d.vertigoBeats) / 2) * 2,
     rollDeg: Math.round(num(r.rollDeg, 0, MAX_ROLL_DEG, d.rollDeg)),
     punch: Math.round(num(r.punch, 0, MAX_PUNCH, d.punch) * 100) / 100,
+    camFx: sanitizeCamFx(r.camFx),
+    camFxEvery: oneOf(r.camFxEvery, CAM_FX_EVERY, d.camFxEvery),
     tiltShift: sanitizeTiltShift(r.tiltShift),
     stopMotion: typeof r.stopMotion === 'boolean' ? r.stopMotion : d.stopMotion,
     partner: typeof r.partner === 'boolean' ? r.partner : d.partner,

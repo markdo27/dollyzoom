@@ -26,6 +26,7 @@ import { BLOOM_RADIUS, BLOOM_STRENGTH, BLOOM_THRESHOLD, bloomResponse, shoulderK
 import { bakeNoiseTile, NOISE_TILE } from './noise-tex';
 import { CinePass } from './post-cine';
 import { COMIC_SHADER } from './post-comic';
+import { MOTION_BLUR_FLOOR, MOTION_BLUR_SHADER } from './post-motion';
 
 export interface PostLook {
   /** Tilt-shift miniature, 0..1. */
@@ -38,6 +39,10 @@ export interface PostLook {
   readonly selectiveColor?: boolean;
   /** Post Process tab values. */
   readonly post?: PostSettings;
+  /** Eye-candy camera moves (src/cam-fx.ts): sideways and radial smear, and extra frame smear. */
+  readonly blurX?: number;
+  readonly blurRadial?: number;
+  readonly smear?: number;
 }
 
 export interface PostChain {
@@ -49,7 +54,16 @@ export interface PostChain {
 /** True when the frame needs the composer at all; otherwise the plain antialiased path runs. */
 export function postActive(look: PostLook): boolean {
   const p = look.post;
-  return look.tiltShift > 0 || look.noir > 0 || p?.colour === true || (p?.cine ?? 0) > 0 || (p?.comic ?? 0) > 0;
+  return (
+    look.tiltShift > 0 ||
+    look.noir > 0 ||
+    p?.colour === true ||
+    (p?.cine ?? 0) > 0 ||
+    (p?.comic ?? 0) > 0 ||
+    Math.abs(look.blurX ?? 0) > MOTION_BLUR_FLOOR ||
+    (look.blurRadial ?? 0) > MOTION_BLUR_FLOOR ||
+    (look.smear ?? 0) > SMEAR_FLOOR
+  );
 }
 
 /** Extra saturation and contrast at full strength. */
@@ -74,6 +88,9 @@ const GRADED_STREAK_KEEP = 0.6;
 const GRADED_GLOW_KEEP = 0.3;
 /** Under Comic Print the film grain and scratches mostly go: the outline pass would ink them. */
 const COMIC_GRAIN_KEEP = 0.25;
+/** Camera-move smear: the most of the old frame it keeps, and the level below which it is off. */
+const SMEAR_MAX = 0.92;
+const SMEAR_FLOOR = 0.01;
 
 const unit = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 
@@ -104,12 +121,15 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
   const bleed = new ShaderPass(BLEED_SHADER);
   const cine = new CinePass();
   const comic = new ShaderPass(COMIC_SHADER);
+  const motion = new ShaderPass(MOTION_BLUR_SHADER);
   // Cine reads the raw lamps before bloom, so the noir halos never feed its streaks.
-  const passes = [renderPass, across, down, cine, bloom, new OutputPass(), trails, grade, comic, ink, bleed];
+  const passes = [renderPass, across, down, motion, cine, bloom, new OutputPass(), trails, grade, comic, ink, bleed];
   for (const pass of passes) composer.addPass(pass);
   // Baked lazily: the plain colour path never pays for it.
   let noise: THREE.DataTexture | null = null;
   let frame = 0;
+  // The trail buffer keeps whatever it last saw; it restarts clean when it switches back on.
+  let trailsOn = false;
   const resPasses = [across, down, grade, comic, ink, bleed];
   const toneHigh = new THREE.Vector3();
   const toneShadow = new THREE.Vector3();
@@ -164,8 +184,18 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
       comic.uniforms.dotSize.value = p.comicDot;
       const grainKeep = 1 - (1 - COMIC_GRAIN_KEEP) * comicAmount;
 
-      trails.enabled = graded > 0 && p.trails > 0.01;
-      trails.uniforms.damp.value = p.trails * graded;
+      const along = Number.isFinite(look.blurX) ? (look.blurX as number) : 0;
+      const radial = Number.isFinite(look.blurRadial) ? Math.max(0, look.blurRadial as number) : 0;
+      motion.enabled = Math.abs(along) > MOTION_BLUR_FLOOR || radial > MOTION_BLUR_FLOOR;
+      motion.uniforms.along.value = along;
+      motion.uniforms.radial.value = radial;
+
+      const smear = SMEAR_MAX * unit(look.smear ?? 0);
+      const damp = Math.max(graded > 0 ? p.trails * graded : 0, smear);
+      const wantTrails = damp > SMEAR_FLOOR;
+      trails.enabled = wantTrails;
+      trails.uniforms.damp.value = wantTrails && !trailsOn ? 0 : damp;
+      trailsOn = wantTrails;
 
       grade.enabled = graded > 0;
       const echo = Number.isFinite(look.echo) ? Math.max(0, look.echo) : 0;
@@ -220,7 +250,7 @@ export function createPostChain(renderer: THREE.WebGLRenderer): PostChain {
     dispose() {
       composer.dispose();
       target.dispose();
-      for (const pass of [across, down, bloom, cine, trails, grade, comic, ink, bleed]) pass.dispose();
+      for (const pass of [across, down, motion, bloom, cine, trails, grade, comic, ink, bleed]) pass.dispose();
       noise?.dispose();
     },
   };

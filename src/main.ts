@@ -30,6 +30,7 @@ import { createGame, type SongSnapshot } from './game/game';
 import { createStrudelSong } from './ui/strudel-song';
 import { revealLevels } from './game/menu';
 import { bindRangeFill, paintRanges } from './ui/range-fill';
+import { CAM_FX_IDS, CAM_FX_LABELS, NO_CAM_FX, camFxAt, nearPlanePoint, panYaw, zoomFrustumToward, type CamFxFrame } from './cam-fx';
 
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
@@ -431,7 +432,23 @@ function layout(): void {
   view.setSize(w, h);
 }
 
-function renderAt(b: number): void {
+/** The eye-candy moves that are on, in their fixed turn order. */
+function camFxList(s: Settings): (typeof CAM_FX_IDS)[number][] {
+  return CAM_FX_IDS.filter((id) => s.camFx[id]);
+}
+
+/** Snorricam: how tight the lock on the dancer is, against the plain vertigo close-up. */
+const SNORRI_WIDEN = 0.85;
+/** Crash zoom aims at the dancer's chest, this far above the ground. */
+const CRASH_CHEST = 1.05;
+
+function renderAt(clockBeats: number): void {
+  // Eye-candy moves run with the clock only, like the punch; a freeze or a speed ramp bends the
+  // picture's own clock while the music keeps going.
+  const camFx: CamFxFrame = playing
+    ? camFxAt(clockBeats, { enabled: camFxList(settings), everyBars: settings.camFxEvery })
+    : NO_CAM_FX;
+  const b = camFx.hold ?? clockBeats + camFx.warp;
   const def = scene();
   const t = b * beatLength(settings.bpm);
   const aspect = outAspect();
@@ -453,7 +470,12 @@ function renderAt(b: number): void {
   const sceneMini = settings.tiltShift[settings.scene];
   const mini = story ? sceneMini * lerp(1, STORY_CLOSE_TILT, story.close) : sceneMini;
   const stepped = (settings.stopMotion && mini > 0 && !(story && story.close > 0.5)) || comicOnTwos(settings.post);
-  const setBeats = stepped ? stepBeats(b, settings.bpm, STOP_MOTION_FPS) : b;
+  const setBeats =
+    camFx.stepFps > 0
+      ? stepBeats(b, settings.bpm, camFx.stepFps)
+      : stepped
+        ? stepBeats(b, settings.bpm, STOP_MOTION_FPS)
+        : b;
 
   // Lead dancer travels the route in every mode; in Story mode a shadow partner hunts and joins a duet.
   const style = settings.danceStyle;
@@ -505,6 +527,17 @@ function renderAt(b: number): void {
     shot = { vx: base.vx * (1 - story.close) + adj.vx, vy: base.vy * (1 - story.close) + adj.vy };
     roll = rollAt(story.mix, settings.rollDeg) * story.duet * STORY_ROLL;
   }
+
+  // Snorricam: the frame locks on the dancer (bobbing with the step) and the world sways around them.
+  if (camFx.follow > 0) {
+    const lock = vertigoFraming(track, aspect, adj, SNORRI_WIDEN);
+    const bobbed = { ...lock, centre: [lock.centre[0], lock.centre[1] + camFx.bob * lock.halfHeight, lock.centre[2]] as const };
+    f = blendFraming(f, bobbed, camFx.follow);
+    minFov = lerp(minFov, VERTIGO_FOV.min, camFx.follow);
+    maxFov = lerp(maxFov, VERTIGO_FOV.max, camFx.follow);
+    shot = { vx: lerp(shot.vx, adj.vx, camFx.follow), vy: lerp(shot.vy, adj.vy, camFx.follow) };
+  }
+  roll += camFx.roll;
 
   const mix = playing ? autoMix : Number(manual.value);
   lastMix = mix;
@@ -563,9 +596,15 @@ function renderAt(b: number): void {
 
   // Lens tricks: the punch only runs with the clock, so a paused frame shows the plain framing.
   const punch = !playing ? 1 : story ? storyPunchAt(b, settings.punch) : punchAt(b, settings.punch);
-  view.render({ ...pose, frustum: zoomFrustum(pose.frustum, punch) }, {
+  // Crash zoom: the crop lands on the dancer (only worked out for an un-turned camera).
+  const focus = camFx.zoomPull > 0 && pose.yaw === 0 ? nearPlanePoint([track[0], track[1] + CRASH_CHEST, track[2]], pose.position, pose.near) : null;
+  const frustum = zoomFrustumToward(zoomFrustum(pose.frustum, punch), camFx.zoom, focus, camFx.zoomPull);
+  view.render({ ...pose, frustum }, {
     roll,
-    yaw: pose.yaw,
+    yaw: pose.yaw + panYaw(camFx.pan, frustum, pose.near),
+    blurX: camFx.blurX,
+    blurRadial: camFx.blurRadial,
+    smear: camFx.smear,
     orbit: orbitIn,
     tiltShift: mini,
     noir: blend.noir,
@@ -593,7 +632,7 @@ function renderAt(b: number): void {
 
   // Update the built-in track structure indicator when synth is selected.
   if (musicChoice === 'synth') {
-    const at = trackSectionAt(settings.track, b);
+    const at = trackSectionAt(settings.track, clockBeats);
     const text = `Section ${at.index + 1}/${TRACKS[settings.track].sections.length}: ${at.section.name} (bar ${at.bar}/${at.bars})`;
     if (text !== lastSection) {
       lastSection = text;
@@ -624,6 +663,11 @@ function frame(now: number): void {
     showQuality();
   }
   if (playing) beats = musicBeats() ?? beats + dt / beatLength(settings.bpm);
+  // Dev only: QA scripts pin the clock to a beat so a grab shows exactly that moment.
+  if (import.meta.env.DEV) {
+    const pin = (window as unknown as { __dzPin?: number }).__dzPin;
+    if (typeof pin === 'number' && Number.isFinite(pin)) beats = pin;
+  }
   renderAt(beats);
   game.frame(beats);
   (window as unknown as { __dzBeat?: number }).__dzBeat = beats;
@@ -789,6 +833,12 @@ function syncControls(): void {
   setRange('vertigoBeats', s.vertigoBeats, `${s.vertigoBeats} beats`);
   setRange('rollDeg', s.rollDeg, s.rollDeg > 0 ? `±${s.rollDeg}°` : 'off');
   setRange('punch', s.punch, s.punch > 0 ? `${Math.round(s.punch * 100)}%` : 'off');
+  for (const id of CAM_FX_IDS) $<HTMLInputElement>(`camFx-${id}`).checked = s.camFx[id];
+  $<HTMLSelectElement>('camFxEvery').value = String(s.camFxEvery);
+  const fxOn = camFxList(s);
+  $('camFxInfo').textContent = fxOn.length
+    ? `Taking turns: ${fxOn.map((id) => CAM_FX_LABELS[id]).join(', ')}.`
+    : 'All off. Turn one on and it fires at the end of every phrase while the music plays.';
   const mini = s.tiltShift[s.scene];
   setRange('tiltShift', mini, mini > 0 ? `${Math.round(mini * 100)}%` : 'off');
   $<HTMLInputElement>('stopMotion').checked = s.stopMotion;
@@ -973,6 +1023,14 @@ function bind(): void {
   onRange('vertigoBeats', 'vertigoBeats');
   onRange('rollDeg', 'rollDeg');
   onRange('punch', 'punch');
+  for (const id of CAM_FX_IDS) {
+    $<HTMLInputElement>(`camFx-${id}`).addEventListener('change', (e) =>
+      update({ camFx: { ...settings.camFx, [id]: (e.target as HTMLInputElement).checked } }),
+    );
+  }
+  $<HTMLSelectElement>('camFxEvery').addEventListener('change', (e) =>
+    update({ camFxEvery: Number((e.target as HTMLSelectElement).value) }),
+  );
   $<HTMLInputElement>('tiltShift').addEventListener('input', (e) =>
     update({ tiltShift: { ...settings.tiltShift, [settings.scene]: Number((e.target as HTMLInputElement).value) } }),
   );
