@@ -4,8 +4,8 @@
 export const SIGN_SLOTS = 4;
 export const SIGN_MAX_CHARS = 16;
 
-/** Defaults read as a mixed night street: a hotel, a noodle bar, a club and a pharmacy. */
-export const DEFAULT_SIGNS: readonly string[] = ['HOTEL', 'PHỞ 24H', 'CLUB ACID', 'DRUGS'];
+/** Defaults read as a mixed night street: a hotel, a noodle bar, a club and a pharmacy (nhà thuốc). */
+export const DEFAULT_SIGNS: readonly string[] = ['HOTEL', 'PHỞ 24H', 'CLUB ACID', 'NHÀ THUỐC'];
 
 /** Strips control characters and angle brackets, collapses spaces, caps the length. */
 export function sanitizeSignText(raw: unknown, fallback: string): string {

@@ -42,7 +42,7 @@ const info = (id: TrackId, name: string, genre: string, suggestedBpm: number): T
 });
 
 export const TRACKS: Record<TrackId, TrackInfo> = {
-  synthwave: info('synthwave', 'Dark Synthwave (original)', 'Dark synthwave', 90),
+  synthwave: info('synthwave', 'Dark Synthwave', 'Dark synthwave', 90),
   acid: info('acid', 'Acid 303', 'Acid house / techno', 126),
   noir: info('noir', 'Noir Trip-Hop', 'Trip-hop / noir jazz', 120),
   techno: info('techno', 'Warehouse Techno', 'Dark warehouse techno', 132),

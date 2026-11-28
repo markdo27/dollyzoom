@@ -93,11 +93,11 @@ describe('settings', () => {
     expect(sanitize({}).partner).toBe(true);
   });
   test('stop-motion, danceStyle, story motion and high angle sanitize cleanly', () => {
-    expect(DEFAULT_SETTINGS.stopMotion).toBe(true);
+    expect(DEFAULT_SETTINGS.stopMotion).toBe(false);
     expect(DEFAULT_SETTINGS.danceStyle).toBe('cool');
     expect(sanitize({ danceStyle: 'street' }).danceStyle).toBe('street');
     expect(sanitize({ danceStyle: 'disco' }).danceStyle).toBe('cool');
-    expect(sanitize({ stopMotion: 'no' }).stopMotion).toBe(true);
+    expect(sanitize({ stopMotion: 'no' }).stopMotion).toBe(false);
     expect(sanitize({ stopMotion: false }).stopMotion).toBe(false);
     expect(sanitize({ motion: 'story', recordBeats: 128 }).motion).toBe('story');
     expect(sanitize({ recordBeats: 128 }).recordBeats).toBe(128);

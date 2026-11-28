@@ -19,6 +19,13 @@ export function punchAt(beats: number, amount: number): number {
   return 1 + a * (1 - phase) ** PUNCH_DECAY_POWER;
 }
 
+/** Slides the frustum by `sx`, `sy` of its own half width and height (a hand-held jolt); the eye stays put. */
+export function shiftFrustum(f: CameraPose['frustum'], sx: number, sy: number): CameraPose['frustum'] {
+  const dx = Number.isFinite(sx) ? (sx * (f.right - f.left)) / 2 : 0;
+  const dy = Number.isFinite(sy) ? (sy * (f.top - f.bottom)) / 2 : 0;
+  return { ...f, left: f.left + dx, right: f.right + dx, bottom: f.bottom + dy, top: f.top + dy };
+}
+
 /** Crops the frustum toward its own centre by `factor` (> 1 zooms in) without moving the eye. */
 export function zoomFrustum(f: CameraPose['frustum'], factor: number): CameraPose['frustum'] {
   const k = factor > 0 && Number.isFinite(factor) ? 1 / factor : 1;

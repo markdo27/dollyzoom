@@ -15,7 +15,7 @@ export const DEFAULTS = {
   maxFov: 84,
   easePower: 4,
   moveFraction: 0.3,
-  paletteEvery: 8,
+  paletteEvery: 0,
   paletteFade: 1,
   recordBeats: 16,
 } as const;

@@ -1,4 +1,4 @@
-// The Post Process tab: presets, then grouped sliders for light, colour, film texture and the
+// The Post Process tab: a folded section with presets, then grouped sliders for light, colour, film texture and the
 // optional ink bleed and Comic Print looks. Built from POST_RANGES so a new setting only needs a label here.
 import {
   POST_PRESETS,
@@ -95,7 +95,11 @@ export function createPostPanel(root: HTMLElement, onChange: (next: PostSettings
   reset.type = 'button';
   reset.addEventListener('click', () => onChange(applyPreset('default')));
   presetRow.append(preset, reset);
-  root.append(presetRow);
+  // The sliders sit folded away: the Look buttons above cover most needs.
+  const more = el('details', 'more');
+  more.append(el('summary', '', 'Fine-tune the film grade'));
+  root.append(more);
+  more.append(presetRow);
   controls.push(preset, reset);
 
   const colourWrap = el('label', 'check');
@@ -145,7 +149,7 @@ export function createPostPanel(root: HTMLElement, onChange: (next: PostSettings
     if (group.id === 'comic') box.append(twosWrap);
     const hint = HINTS[group.id];
     if (hint) box.append(el('p', 'hint', hint));
-    root.append(box);
+    more.append(box);
   }
 
   const sync = (post: PostSettings): void => {

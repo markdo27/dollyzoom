@@ -9,6 +9,20 @@
     <link rel="preload" href="/fonts/FATFK-ExtendedBlack.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/FATFK-Bold.woff2" as="font" type="font/woff2" crossorigin />
     <title>Dolly Swing - flat to deep, on the beat</title>
+    <meta name="description" content="A dolly zoom that swings on the beat: pick a set, a dancer and a track, then record a 16:9 or 9:16 clip in the browser." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Dolly Swing" />
+    <meta property="og:title" content="Dolly Swing - flat to deep, on the beat" />
+    <meta property="og:description" content="A dolly zoom that swings on the beat. Pick a set, a dancer and a track, then record the clip." />
+    <meta property="og:url" content="https://dollyzoom.vercel.app/" />
+    <meta property="og:image" content="https://dollyzoom.vercel.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A dancer in a blue coat on a night street, shot on a telephoto lens." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Dolly Swing - flat to deep, on the beat" />
+    <meta name="twitter:description" content="A dolly zoom that swings on the beat. Pick a set, a dancer and a track, then record the clip." />
+    <meta name="twitter:image" content="https://dollyzoom.vercel.app/og.png" />
   </head>
   <body>
     <main class="app">
@@ -34,12 +48,18 @@
               <span id="actTitle" class="act-title"></span>
             </div>
             <div id="beat" class="beat" aria-hidden="true"></div>
+            <button id="bigPlay" class="big-play" type="button" aria-label="Play with sound">
+              <span class="big-play-disc" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>
+              </span>
+              <span class="big-play-label">Play with sound</span>
+            </button>
           </div>
         </div>
 
         <div class="transport" role="group" aria-label="Playback">
           <div class="t-group">
-            <button id="play" class="icon-btn play" type="button" data-state="playing" aria-label="Pause" title="Play, pause (Space)">
+            <button id="play" class="icon-btn play" type="button" data-state="paused" aria-label="Play" title="Play, pause (Space)">
               <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
               <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>
             </button>
@@ -73,18 +93,13 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
             <span>Music</span>
           </button>
-          <button type="button" role="tab" data-tab="post" data-title="Look" data-desc="Palette, miniature effect, texture and film grade.">
+          <button type="button" role="tab" data-tab="post" data-title="Look" data-desc="Pick a look, then adjust palette, miniature and film grade.">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
             <span>Look</span>
           </button>
           <button type="button" role="tab" data-tab="export" data-desc="Frame, video recording and preview quality.">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></svg>
             <span>Export</span>
-          </button>
-          <span class="tabs-gap" aria-hidden="true"></span>
-          <button type="button" role="tab" data-tab="play" class="tab-play" data-desc="Hit the beat to clear a level. Each level unlocks the next.">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4" /><path d="M6 12h4M8 10v4" /><path d="M15 13h.01M18 11h.01" /></svg>
-            <span>Play</span>
           </button>
         </nav>
 
@@ -136,9 +151,12 @@
                 <label class="field">One vertigo cycle <output id="vertigoBeatsOut"></output>
                   <input id="vertigoBeats" type="range" min="4" max="32" step="2" />
                 </label>
-                <label class="field">Zolly roll <output id="rollDegOut"></output>
-                  <input id="rollDeg" type="range" min="0" max="90" step="1" />
-                </label>
+                <details class="more">
+                  <summary>Advanced</summary>
+                  <label class="field">Zolly roll <output id="rollDegOut"></output>
+                    <input id="rollDeg" type="range" min="0" max="90" step="1" />
+                  </label>
+                </details>
               </div>
             </fieldset>
 
@@ -153,6 +171,8 @@
               <label class="field">Zoom punch on the beat <output id="punchOut"></output>
                 <input id="punch" type="range" min="0" max="0.4" step="0.01" />
               </label>
+              <label class="check"><input id="react" type="checkbox" role="switch" /> Camera listens to the music</label>
+              <p id="reactInfo" class="hint"></p>
             </fieldset>
 
             <fieldset data-tab="motion">
@@ -210,10 +230,13 @@
               <label class="field">Wide, deep <output id="maxFovOut"></output>
                 <input id="maxFov" type="range" min="30" max="115" step="1" />
               </label>
-              <label class="check"><input id="shots" type="checkbox" role="switch" /> New vanishing point on every wide</label>
               <label class="field" id="manualWrap">Manual blend when paused <output id="manualOut"></output>
                 <input id="manual" type="range" min="0" max="1" step="0.01" />
               </label>
+              <details class="more">
+                <summary>Advanced</summary>
+                <label class="check"><input id="shots" type="checkbox" role="switch" /> New vanishing point on every wide</label>
+              </details>
             </fieldset>
 
             <fieldset data-tab="camera">
@@ -307,6 +330,12 @@
 
             <!-- Look -->
             <fieldset data-tab="post">
+              <legend>Look</legend>
+              <div id="lookGrid" class="look-grid" role="group" aria-label="Looks"></div>
+              <p id="lookDesc" class="hint"></p>
+            </fieldset>
+
+            <fieldset data-tab="post">
               <legend>Colour</legend>
               <label class="field">Palette
                 <select id="palette"></select>
@@ -331,20 +360,18 @@
             </fieldset>
 
             <fieldset data-tab="post">
-              <legend>Film</legend>
+              <legend>Film grade</legend>
               <div id="postPanel" class="post-panel"></div>
             </fieldset>
 
             <!-- Export -->
             <fieldset data-tab="export">
               <legend>Record video</legend>
-              <div class="field-row">
-                <span class="field-label">Frame</span>
-                <select id="aspect" class="compact" aria-label="Frame">
-                  <option value="16:9">16:9 landscape</option>
-                  <option value="9:16">9:16 portrait</option>
-                  <option value="1:1">1:1 square</option>
-                </select>
+              <span class="field-label">Frame</span>
+              <div id="aspectSeg" class="seg three aspect-seg" role="group" aria-label="Frame">
+                <button type="button" data-aspect="16:9" aria-pressed="true"><b>16:9</b><small>YouTube</small></button>
+                <button type="button" data-aspect="9:16" aria-pressed="false"><b>9:16</b><small>Reels, TikTok</small></button>
+                <button type="button" data-aspect="1:1" aria-pressed="false"><b>1:1</b><small>Square post</small></button>
               </div>
               <div class="field-row">
                 <span class="field-label">Length</span>
@@ -357,7 +384,13 @@
                 </select>
               </div>
               <button id="record" type="button" class="wide record">Record from beat 1</button>
-              <p class="hint">Records the chosen frame, with music if it is on. Keep this tab open until it finishes.</p>
+              <p class="hint">Saves an MP4 with the music where the browser can (Chrome, Edge, Safari), WebM otherwise. Keep this tab open until it finishes.</p>
+            </fieldset>
+
+            <fieldset data-tab="export">
+              <legend>Share</legend>
+              <button id="shareLink" type="button" class="wide">Copy share link</button>
+              <p id="shareInfo" class="hint">A link that opens this exact setup: set, dancer, signs, look, motion and track. A music file of your own stays on this device.</p>
             </fieldset>
 
             <fieldset data-tab="export">
@@ -381,22 +414,8 @@
               <p id="qualityInfo" class="hint mono"></p>
             </fieldset>
 
-            <!-- Play -->
-            <fieldset data-tab="play">
-              <legend>Levels</legend>
-              <div id="gameMenu" class="dz-menu"></div>
-            </fieldset>
-
-            <fieldset data-tab="play">
-              <details class="more">
-                <summary>How to play</summary>
-                <ul class="rules">
-                  <li>Press <kbd>Space</kbd>, <kbd>F</kbd>, <kbd>J</kbd> or tap the picture when a dot reaches the target on the left. Small red dots are off-beats.</li>
-                  <li>Under 50 ms off is Perfect, under 110 ms is Good. A long streak multiplies your score by 2, 3, 4.</li>
-                  <li><kbd>Esc</kbd> or Quit returns the scene, palette and music to how they were. If the beat feels off, adjust "Picture offset from music" in the Music tab.</li>
-                </ul>
-              </details>
-            </fieldset>
+            <!-- The rhythm game is parked for now: its menu mounts here, hidden. -->
+            <div id="gameMenu" class="dz-menu" hidden></div>
           </div>
         </div>
       </aside>

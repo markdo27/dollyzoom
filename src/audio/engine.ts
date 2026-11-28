@@ -74,6 +74,19 @@ export interface MusicEngine {
   setVolume(v: number): void;
   /** Audio track for recording, or null before audio has started. */
   stream(): MediaStream | null;
+  /** What the camera listens to, or null when silent: see `ReactSource`. */
+  reactSource(): ReactSource | null;
+}
+
+/**
+ * The audio behind the music now, for finding its kicks, snares and drops. A built-in song gives
+ * its drum layer (`hits`) and the rest (`body`) separately, rendered at `bpm`, starting on beat 0;
+ * a file or Strudel loop gives the whole mix with `bpm` null (times are seconds into the file).
+ */
+export interface ReactSource {
+  readonly hits: AudioBuffer;
+  readonly body: AudioBuffer | null;
+  readonly bpm: number | null;
 }
 
 const MAX_SONG_MB = 60;
@@ -359,6 +372,11 @@ export function createMusicEngine(): MusicEngine {
       return null;
     },
     beatOffset: () => offset,
+    reactSource() {
+      if (kind === 'synth' && song) return { hits: song.beat, body: song.rest, bpm: song.bpm };
+      if (kind === 'file' && fileBuffer) return { hits: fileBuffer, body: null, bpm: null };
+      return null;
+    },
     async play(seconds) {
       cancelFade();
       if (kind === 'none') return;

@@ -7,10 +7,12 @@ import { SCENES, SCENE_IDS, type SceneDef, type SceneId } from './scenes';
 import { beatLength, bpmFromTaps, stepBeats, swingAt, trainZAt, vertigoAt, MAX_BPM, MIN_BPM, STOP_MOTION_FPS } from './timeline';
 import { loadSettings, sanitize, saveSettings, type Motion, type Settings } from './settings';
 import { downloadBlob, startRecording, type Recording } from './recorder';
-import { noirEchoAt, punchAt, rollAt, zoomFrustum } from './lens-fx';
+import { noirEchoAt, punchAt, rollAt, shiftFrustum, zoomFrustum } from './lens-fx';
 import { NEUTRAL_ADJUST, adjustFraming, blendFraming, highAngleView, vertigoFraming, type CameraAdjust } from './camera-adjust';
 import { attachCameraControls, type DragMode } from './camera-controls';
 import { createMusicEngine, type MusicKind } from './audio/engine';
+import { createEar } from './audio/react-ear';
+import { reactCamera, type ReactCamera } from './audio/react-analysis';
 import { TRACKS, TRACK_IDS, isStems, isTrackId, trackSectionAt, type TrackId } from './audio/tracks';
 import { DANCE_STYLES, travelAt, type DanceStyle } from './dance';
 import { routePoint } from './route';
@@ -28,7 +30,8 @@ import { createPostPanel } from './ui/post-panel';
 import { createSignInputs } from './ui/sign-inputs';
 import { createGame, type SongSnapshot } from './game/game';
 import { createStrudelSong } from './ui/strudel-song';
-import { revealLevels } from './game/menu';
+import { LOOKS, currentLook, lookPatch } from './look-presets';
+import { decodeShare, shareUrl } from './share-link';
 import { bindRangeFill, paintRanges } from './ui/range-fill';
 import { CAM_FX_IDS, CAM_FX_LABELS, NO_CAM_FX, camFxAt, nearPlanePoint, panYaw, zoomFrustumToward, type CamFxFrame } from './cam-fx';
 
@@ -69,7 +72,21 @@ const storage: Storage | null = (() => {
 })();
 
 let settings: Settings = storage ? loadSettings(storage) : sanitize(null);
-let playing = true;
+// A share link (#s=...) opens the sender's setup once; the hash is then cleared so a reload keeps
+// whatever the visitor changes after that.
+const sharedSetup = decodeShare(window.location.hash, settings);
+if (sharedSetup) {
+  settings = sharedSetup;
+  if (storage) saveSettings(storage, settings);
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+}
+// Opens paused on the telephoto frame, with a big play button: the browser needs a click for sound anyway.
+let playing = false;
+/** Set on the first play; the big play button only greets a fresh visit. */
+let started = false;
+/** Opening frame: how far it closes in on the dancer (0 = the full set, 1 = the vertigo close-up), and the head room. */
+const HERO_CLOSE = 1;
+const HERO_WIDEN = 1.15;
 /** The clock counts beats; with music on it is read from the music position instead of the frame timer. */
 let beats = 0;
 let lastFrame = performance.now();
@@ -89,6 +106,8 @@ let recording: { rec: Recording; endBeat: number; endAt: number; name: string } 
 
 const view = createSceneView(canvas);
 const music = createMusicEngine();
+/** The camera's ear: the kicks, snares and drops of the music now. */
+const ear = createEar(music, () => syncReactInfo());
 const gov = createGovernor(settings.quality);
 const postPanel = createPostPanel($('postPanel'), (post) => update({ post }));
 const signInputs = createSignInputs($('signInputs'), (signs) => update({ signs }));
@@ -396,6 +415,16 @@ const PHONE_QUERY = '(max-width: 820px)';
 /** Share of the phone screen height the picture may take; the rest stays for the controls. */
 const PHONE_PICTURE_SHARE = 0.4;
 
+/** Desktop: the stage height left for the picture once the header, the transport bar and the gaps are in. */
+function stageRoomForPicture(): number {
+  const cs = getComputedStyle(stage);
+  const gap = Number.parseFloat(cs.rowGap) || 0;
+  const head = stage.querySelector<HTMLElement>('.stage-head')?.offsetHeight ?? 0;
+  const bar = stage.querySelector<HTMLElement>('.transport')?.offsetHeight ?? 0;
+  const pads = (Number.parseFloat(cs.paddingTop) || 0) + (Number.parseFloat(cs.paddingBottom) || 0);
+  return stage.clientHeight - pads - head - bar - 2 * gap;
+}
+
 function fitViewport(): void {
   const out = OUTPUTS[settings.aspect];
   // The picture fills the screen area between the header and the transport bar.
@@ -404,7 +433,7 @@ function fitViewport(): void {
   const phone = window.matchMedia(PHONE_QUERY).matches;
   const pad = phone ? 0 : 24;
   const availW = Math.max(100, box.width - pad);
-  const availH = Math.max(100, phone ? window.innerHeight * PHONE_PICTURE_SHARE : box.height - pad);
+  const availH = Math.max(100, phone ? window.innerHeight * PHONE_PICTURE_SHARE : stageRoomForPicture() - pad);
   const scale = Math.min(availW / out.width, availH / out.height);
   const w = Math.floor(out.width * scale);
   viewport.style.width = `${w}px`;
@@ -441,6 +470,27 @@ function camFxList(s: Settings): (typeof CAM_FX_IDS)[number][] {
 const SNORRI_WIDEN = 0.85;
 /** Crash zoom aims at the dancer's chest, this far above the ground. */
 const CRASH_CHEST = 1.05;
+
+const DEG = Math.PI / 180;
+
+/** Camera moves from the music at the clock's beat, or null before the song is analysed. */
+function heardMoves(clockBeats: number): ReactCamera | null {
+  // The clock already carries the latency fix, so the file time is the same moment.
+  const fileSeconds = clockBeats * beatLength(settings.bpm) + music.beatOffset();
+  const heard = ear.sample(clockBeats, fileSeconds);
+  return heard ? reactCamera(heard, settings.punch) : null;
+}
+
+function syncReactInfo(): void {
+  const info = $('reactInfo');
+  if (!settings.react) {
+    info.textContent = 'Off: the camera punches on every beat instead.';
+    return;
+  }
+  const heard = ear.summary();
+  info.textContent =
+    heard ?? (music.kind() === 'none' ? 'Press play and the camera works out the kicks, snares and drops of the song.' : 'Listening to the song...');
+}
 
 function renderAt(clockBeats: number): void {
   // Eye-candy moves run with the clock only, like the punch; a freeze or a speed ramp bends the
@@ -528,6 +578,13 @@ function renderAt(clockBeats: number): void {
     roll = rollAt(story.mix, settings.rollDeg) * story.duet * STORY_ROLL;
   }
 
+  // Fresh visit, still paused: the opening frame holds the dancer big on the telephoto end, then
+  // the first play cuts to the full move.
+  if (!started && mode === 'swing') {
+    f = blendFraming(f, vertigoFraming(track, aspect, adj, HERO_WIDEN), HERO_CLOSE);
+    shot = { vx: adj.vx, vy: adj.vy };
+  }
+
   // Snorricam: the frame locks on the dancer (bobbing with the step) and the world sways around them.
   if (camFx.follow > 0) {
     const lock = vertigoFraming(track, aspect, adj, SNORRI_WIDEN);
@@ -538,6 +595,11 @@ function renderAt(clockBeats: number): void {
     shot = { vx: lerp(shot.vx, adj.vx, camFx.follow), vy: lerp(shot.vy, adj.vy, camFx.follow) };
   }
   roll += camFx.roll;
+
+  // The camera listens: kicks punch in, snares rock the frame, a drop throws it. Story keeps its
+  // own scripted punch; without the analysis yet, the plain beat punch stands in.
+  const moves = playing && settings.react && !story ? heardMoves(clockBeats) : null;
+  if (moves) roll += moves.roll * DEG;
 
   const mix = playing ? autoMix : Number(manual.value);
   lastMix = mix;
@@ -602,10 +664,11 @@ function renderAt(clockBeats: number): void {
   });
 
   // Lens tricks: the punch only runs with the clock, so a paused frame shows the plain framing.
-  const punch = !playing ? 1 : story ? storyPunchAt(b, settings.punch) : punchAt(b, settings.punch);
+  const punch = !playing ? 1 : story ? storyPunchAt(b, settings.punch) : moves ? moves.punch : punchAt(b, settings.punch);
   // Crash zoom: the crop lands on the dancer (only worked out for an un-turned camera).
   const focus = camFx.zoomPull > 0 && pose.yaw === 0 ? nearPlanePoint([track[0], track[1] + CRASH_CHEST, track[2]], pose.position, pose.near) : null;
-  const frustum = zoomFrustumToward(zoomFrustum(pose.frustum, punch), camFx.zoom, focus, camFx.zoomPull);
+  const zoomed = zoomFrustumToward(zoomFrustum(pose.frustum, punch), camFx.zoom, focus, camFx.zoomPull);
+  const frustum = moves ? shiftFrustum(zoomed, moves.shakeX, moves.shakeY) : zoomed;
   view.render({ ...pose, frustum }, {
     roll,
     yaw: pose.yaw + panYaw(camFx.pan, frustum, pose.near),
@@ -755,6 +818,7 @@ async function startRecord(): Promise<void> {
 
 function setPlaying(next: boolean, withMusic = true): void {
   playing = next;
+  if (next) started = true;
   if (!next) {
     manual.value = String(lastMix);
     music.pause();
@@ -888,11 +952,19 @@ function syncControls(): void {
   postPanel.sync(s.post);
   signInputs.sync(s.signs);
   $<HTMLSelectElement>('palette').value = String(s.palette);
+  const look = currentLook(s);
+  for (const b of $('lookGrid').querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-pressed', String(b.dataset.look === look));
+  const picked = LOOKS.find((l) => l.id === look);
+  $('lookDesc').textContent = picked ? picked.desc : 'Your own mix. Pick a look to start over from one.';
+  $<HTMLInputElement>('react').checked = s.react;
+  syncReactInfo();
   const every = $<HTMLSelectElement>('paletteEvery');
   every.value = String(s.paletteEvery);
   // Film looks (Noir / Noir Red) hold for good, so the colour cycle has nothing to do.
   every.disabled = isFilm(s.palette);
-  $<HTMLSelectElement>('aspect').value = s.aspect;
+  document.querySelectorAll<HTMLButtonElement>('#aspectSeg [data-aspect]').forEach((btn) =>
+    btn.setAttribute('aria-pressed', String(btn.dataset.aspect === s.aspect)),
+  );
   $<HTMLSelectElement>('recordBeats').value = String(s.recordBeats);
   musicSelect.value = musicChoice;
   $('songWrap').classList.toggle('hidden', musicChoice !== 'file');
@@ -911,6 +983,24 @@ function syncControls(): void {
   $('bpmBadge').textContent = String(s.bpm);
   paintRanges(document);
   manualWrap.classList.toggle('hidden', playing);
+  $('bigPlay').classList.toggle('hidden', started || recording !== null);
+}
+
+/** Copies a link that opens this setup; falls back to showing the link when the clipboard is blocked. */
+async function copyShareLink(): Promise<void> {
+  const url = shareUrl(window.location.href, settings);
+  const info = $('shareInfo');
+  try {
+    await navigator.clipboard.writeText(url);
+    info.textContent = 'Link copied. Anyone who opens it gets this exact shot.';
+  } catch {
+    info.textContent = url;
+    const range = document.createRange();
+    range.selectNodeContents(info);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    setStatus('The browser blocked the clipboard: the link is selected below, copy it by hand.');
+  }
 }
 
 function tap(): void {
@@ -1017,8 +1107,6 @@ function bind(): void {
   });
   const panelEl = document.querySelector<HTMLElement>('.panel');
   if (panelEl) initTabs(panelEl);
-  // Runs after the tab bar's own reveal: on a phone, bring a playable level into the visible gap.
-  document.querySelector('.tabs [data-tab="play"]')?.addEventListener('click', () => revealLevels($('gameMenu')));
   const onRange = (id: string, key: keyof Settings): void => {
     $<HTMLInputElement>(id).addEventListener('input', (e) => update({ [key]: Number((e.target as HTMLInputElement).value) }));
   };
@@ -1065,10 +1153,27 @@ function bind(): void {
     update({ danceStyle: (e.target as HTMLSelectElement).value as DanceStyle }),
   );
   palette.addEventListener('change', () => update({ palette: Number(palette.value) }));
+  $('lookGrid').replaceChildren(
+    ...LOOKS.map((look) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.look = look.id;
+      b.textContent = look.name;
+      b.title = look.desc;
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => update(lookPatch(look.id, settings)));
+      return b;
+    }),
+  );
+  $<HTMLInputElement>('react').addEventListener('change', (e) => update({ react: (e.target as HTMLInputElement).checked }));
   $<HTMLSelectElement>('paletteEvery').addEventListener('change', (e) => update({ paletteEvery: Number((e.target as HTMLSelectElement).value) }));
-  $<HTMLSelectElement>('aspect').addEventListener('change', (e) => update({ aspect: (e.target as HTMLSelectElement).value as Aspect }));
+  document.querySelectorAll<HTMLButtonElement>('#aspectSeg [data-aspect]').forEach((btn) =>
+    btn.addEventListener('click', () => update({ aspect: btn.dataset.aspect as Aspect })),
+  );
+  $('shareLink').addEventListener('click', () => void copyShareLink());
   $<HTMLSelectElement>('recordBeats').addEventListener('change', (e) => update({ recordBeats: Number((e.target as HTMLSelectElement).value) }));
   playBtn.addEventListener('click', () => setPlaying(!playing));
+  $('bigPlay').addEventListener('click', () => setPlaying(true));
   $('restart').addEventListener('click', restart);
   $('tap').addEventListener('click', tap);
   $('record').addEventListener('click', () => void startRecord());
@@ -1106,8 +1211,10 @@ view.setScene(scene());
 bind();
 syncControls();
 layout();
+// The paused opening frame is the telephoto end of the move: the dancer large, the street flat behind.
+manual.value = '0';
 unlockAudioOnce();
-setStatus('Tap the picture or press any key to start the music.');
+setStatus(sharedSetup ? 'Opened a shared setup. Press play to start.' : 'Press play to start.');
 requestAnimationFrame((now) => {
   lastFrame = now;
   frame(now);

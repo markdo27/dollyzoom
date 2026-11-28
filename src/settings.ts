@@ -75,6 +75,8 @@ export interface Settings {
   /** Live preview resolution (recording always uses the exact output size). */
   readonly resolution: Resolution;
   readonly quality: Quality;
+  /** The camera listens to the music: kicks punch in, snares roll, drops throw the frame. */
+  readonly react: boolean;
   /** Built-in song, and whether it plays in full or drums only. */
   readonly track: TrackId;
   readonly stems: Stems;
@@ -124,7 +126,7 @@ export const DEFAULT_SETTINGS: Settings = {
   camFx: sanitizeCamFx(null),
   camFxEvery: 2,
   tiltShift: sanitizeTiltShift(null),
-  stopMotion: true,
+  stopMotion: false,
   partner: true,
   extras: true,
   orbit: true,
@@ -148,6 +150,7 @@ export const DEFAULT_SETTINGS: Settings = {
   signs: sanitizeSigns(null),
   resolution: DEFAULT_RESOLUTION,
   quality: 'auto',
+  react: true,
   track: DEFAULT_TRACK,
   stems: DEFAULT_STEMS,
 };
@@ -204,6 +207,7 @@ export function sanitize(raw: unknown): Settings {
     signs: sanitizeSigns(r.signs),
     resolution: oneOf(r.resolution, RESOLUTIONS, d.resolution),
     quality: oneOf(r.quality, QUALITIES, d.quality),
+    react: typeof r.react === 'boolean' ? r.react : d.react,
     track: oneOf(r.track, TRACK_IDS, d.track),
     stems: oneOf(r.stems, ['full', 'beat'] as const, d.stems),
   };
@@ -213,14 +217,31 @@ const KEY = 'dollyzoom.settings.v2';
 /** v1 had a slow move and turned the camera; its timing and camera placement no longer apply. */
 const OLD_KEY = 'dollyzoom.settings.v1';
 
+/**
+ * Saved settings carry this revision. Revision 3 turned off the stop-motion and the palette cycle
+ * that used to start on, and renamed the fourth sign; older saves get those three new defaults
+ * once, then keep whatever the user picks.
+ */
+export const SETTINGS_REV = 3;
+const OLD_FOURTH_SIGN = 'DRUGS';
+
+/** Brings a save from before SETTINGS_REV up to the current defaults. */
+export function migrate(raw: Record<string, unknown>): Record<string, unknown> {
+  if (raw.rev === SETTINGS_REV) return raw;
+  const signs = Array.isArray(raw.signs)
+    ? raw.signs.map((t, i) => (i === 3 && t === OLD_FOURTH_SIGN ? DEFAULT_SETTINGS.signs[3] : t))
+    : raw.signs;
+  return { ...raw, stopMotion: DEFAULT_SETTINGS.stopMotion, paletteEvery: DEFAULT_SETTINGS.paletteEvery, signs, rev: SETTINGS_REV };
+}
+
 export function loadSettings(storage: Pick<Storage, 'getItem'>): Settings {
   try {
     const text = storage.getItem(KEY);
-    if (text) return sanitize(JSON.parse(text));
+    if (text) return sanitize(migrate(JSON.parse(text) as Record<string, unknown>));
     const old = storage.getItem(OLD_KEY);
     if (!old) return DEFAULT_SETTINGS;
     const { moveFraction: _move, cameras: _cams, ...rest } = JSON.parse(old) as Record<string, unknown>;
-    return sanitize(rest);
+    return sanitize(migrate(rest));
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -228,7 +249,7 @@ export function loadSettings(storage: Pick<Storage, 'getItem'>): Settings {
 
 export function saveSettings(storage: Pick<Storage, 'setItem'>, s: Settings): void {
   try {
-    storage.setItem(KEY, JSON.stringify(s));
+    storage.setItem(KEY, JSON.stringify({ ...s, rev: SETTINGS_REV }));
   } catch (err) {
     // Private mode or full storage: the app still works, settings just won't persist.
     console.warn('Could not save settings', err);

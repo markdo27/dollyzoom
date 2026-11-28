@@ -141,8 +141,10 @@ kbd {
   border-radius: 4px;
 }
 
-/* The picture sits on its transport bar, the spare height goes above it. */
-.screen { flex: 1; min-height: 0; display: grid; place-items: end center; }
+/* Header on top; the picture and its transport bar sit together in the middle of the spare height. */
+.stage-head { margin-bottom: auto; }
+.screen { flex: none; display: grid; place-items: center; }
+.stage > .transport { margin-bottom: auto; }
 .viewport {
   position: relative;
   border-radius: 2px;
@@ -582,6 +584,7 @@ details.more[open] > summary { margin-bottom: 14px; }
     border-bottom: 1px solid var(--line-2);
   }
   .stage-head { display: none; }
+  .stage > .transport { margin-bottom: 0; }
   .screen { flex: none; place-items: center; }
   .transport { max-width: none; padding: 4px; }
   .transport .status { font-size: 11.5px; margin-right: 10px; }
@@ -793,6 +796,7 @@ details.more[open] > summary { margin-bottom: 14px; }
 .dz-res-actions { display: grid; gap: 8px; }
 
 .dz-menu { display: flex; flex-direction: column; gap: 10px; }
+.dz-menu[hidden] { display: none; }
 .dz-level { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface-2); }
 .dz-level.locked { opacity: 0.55; border-style: dashed; }
 .dz-level-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -829,3 +833,66 @@ details.more[open] > summary { margin-bottom: 14px; }
 .dz-level-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 2px; }
 .dz-level-foot .hint { flex: 1; }
 .dz-level-foot button { flex: none; min-width: 112px; }
+
+/* Look presets: a two-column grid of named looks. */
+.look-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.look-grid button {
+  padding: 9px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface-2);
+  color: var(--text-2, var(--text)); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.look-grid button:hover { color: var(--text); background: var(--surface-3); }
+.look-grid button[aria-pressed='true'] { color: var(--ink); background: var(--text); border-color: var(--text); font-weight: 600; }
+
+/* Fresh visit: one big play button over the paused telephoto frame. */
+.big-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  /* Bottom-left, so the dancer in the middle of the opening frame stays in view. */
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 16px;
+  width: 100%;
+  padding: 0 0 28px 28px;
+  border: 0;
+  background: radial-gradient(ellipse at 0% 100%, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0) 45%);
+  color: #fff;
+  cursor: pointer;
+}
+.big-play-disc {
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: #fff;
+  color: #000;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.5);
+  transition: transform 160ms ease;
+}
+.big-play-disc svg { width: 42%; height: 42%; margin-left: 8%; fill: currentColor; }
+.big-play:hover .big-play-disc, .big-play:focus-visible .big-play-disc { transform: scale(1.07); }
+.big-play:focus-visible { outline: none; }
+.big-play:focus-visible .big-play-disc { box-shadow: 0 0 0 3px #000, 0 0 0 6px #fff; }
+.big-play-label {
+  font: 600 13px/1 var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.8);
+  /* Level with the middle of the disc. */
+  margin-bottom: 40px;
+}
+
+@media (max-width: 820px) {
+  .big-play { padding: 0 0 14px 14px; gap: 10px; }
+  .big-play-disc { width: 56px; height: 56px; }
+  .big-play-label { font-size: 12px; margin-bottom: 22px; }
+}
+
+/* Export frame picker: the ratio big, where it is going small. */
+.aspect-seg { margin: 6px 0 4px; }
+.aspect-seg button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-block: 9px; }
+.aspect-seg b { font: 600 15px/1 var(--font-mono); }
+.aspect-seg small { font-size: 11px; opacity: 0.75; }
+#shareInfo { overflow-wrap: anywhere; }

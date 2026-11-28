@@ -31,7 +31,7 @@ export type DancerId = 'classic' | 'diva' | 'street' | 'android' | 'suit' | 'rat
 export const DANCER_IDS: readonly DancerId[] = ['classic', 'diva', 'street', 'android', 'suit', 'rat', 'santa'];
 
 export const DANCER_NAMES: Record<DancerId, string> = {
-  classic: 'Gent in a coat (original)',
+  classic: 'Gent in a coat',
   diva: 'Diva in a flared skirt',
   street: 'Hip-hop kid',
   android: 'City android',

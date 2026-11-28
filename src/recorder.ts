@@ -10,8 +10,17 @@ export interface Recording {
   stop(): Promise<RecordResult>;
 }
 
-const VIDEO_ONLY = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
-const WITH_AUDIO = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+// MP4 (H.264, AAC) first: it plays and uploads everywhere (Instagram, TikTok, iPhone) without a
+// conversion step. Chrome 126+, Edge and Safari record it; Firefox falls back to WebM.
+const VIDEO_ONLY = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+const WITH_AUDIO = [
+  'video/mp4;codecs=avc1.640028,mp4a.40.2',
+  'video/mp4;codecs=avc1,mp4a.40.2',
+  'video/mp4',
+  'video/webm;codecs=vp9,opus',
+  'video/webm;codecs=vp8,opus',
+  'video/webm',
+];
 
 export function pickMimeType(isSupported: (t: string) => boolean, withAudio = false): string | null {
   return (withAudio ? WITH_AUDIO : VIDEO_ONLY).find((t) => isSupported(t)) ?? null;
