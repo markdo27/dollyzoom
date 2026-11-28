@@ -7,6 +7,7 @@ import { glbName } from './gltf-export';
 import { SCENES, SCENE_IDS, type SceneDef, type SceneId } from './scenes';
 import { createSongBar } from './song-bar';
 import { SOURCE_URL } from './ui/strudel-panel';
+import { setMocapBpm } from './mocap';
 import { beatLength, bpmFromTaps, stepBeats, swingAt, trainZAt, vertigoAt, MAX_BPM, MIN_BPM, STOP_MOTION_FPS } from './timeline';
 import { loadSettings, sanitize, saveSettings, type Motion, type Settings } from './settings';
 import { downloadBlob, startRecording, type Recording } from './recorder';
@@ -534,6 +535,7 @@ function renderAt(clockBeats: number): void {
 
   // Lead dancer travels the route in every mode; in Story mode a shadow partner hunts and joins a duet.
   const style = settings.danceStyle;
+  setMocapBpm(settings.bpm);
   const leadP = performerAt(setBeats, def.route, 0, style);
   const followerP = story && settings.partner ? performerAt(Math.max(0, setBeats - story.lag), def.route, def.followerLane, style) : null;
 

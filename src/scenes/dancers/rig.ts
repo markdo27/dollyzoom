@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { PartBuilder, type BuiltPart } from '../../builder';
 import { HIP_HALF, stanceOf, type LegSolve, type Performer, type Stance } from '../../performer';
 import type { ArmPose } from '../../dance';
+import { MOCAP_PELVIS_POS } from '../../mocap';
 
 export type PersonRole = 'lead' | 'shadow';
 
@@ -130,8 +131,54 @@ function poseLeg(limb: Limb, leg: LegSolve): void {
   limb.ankle.rotation.set(leg.hip - leg.knee, 0, -leg.side);
 }
 
+/** Leg angles read back off a captured thigh and knee, for costumes that follow the legs. */
+function legFrom(limb: Limb): LegSolve {
+  DOWN.set(0, -1, 0).applyQuaternion(limb.thigh.quaternion);
+  const knee = 2 * Math.acos(Math.min(1, Math.abs(limb.knee.quaternion.w)));
+  return { side: Math.atan2(DOWN.x, -DOWN.y), hip: Math.atan2(DOWN.z, -DOWN.y), knee };
+}
+
+const DOWN = new THREE.Vector3();
+/** Each skeleton's joints in the captured pose's order, built once. */
+const MOCAP_ORDER = new WeakMap<Skeleton, readonly THREE.Object3D[]>();
+
+function mocapOrder(sk: Skeleton): readonly THREE.Object3D[] {
+  let order = MOCAP_ORDER.get(sk);
+  if (!order) {
+    const [l, r] = sk.limbs;
+    order = [
+      sk.pelvis, sk.torso, sk.neck,
+      l.thigh, l.knee, l.ankle, l.shoulder, l.elbow, l.wrist,
+      r.thigh, r.knee, r.ankle, r.shoulder, r.elbow, r.wrist,
+    ];
+    MOCAP_ORDER.set(sk, order);
+  }
+  return order;
+}
+
+/** Puts a captured pose (src/mocap.ts layout) on the joints and returns a stance read back off it. */
+function poseMocap(sk: Skeleton, p: Performer, q: Float32Array, groundY: number): Stance {
+  const [left, right] = sk.limbs;
+  const order = mocapOrder(sk);
+  sk.root.position.set(p.x, groundY, p.z);
+  sk.body.position.set(0, 0, 0);
+  sk.body.rotation.set(0, p.yaw, 0);
+  for (let j = 0; j < order.length; j++) order[j].quaternion.set(q[j * 4], q[j * 4 + 1], q[j * 4 + 2], q[j * 4 + 3]);
+  left.hip.rotation.set(0, 0, 0);
+  right.hip.rotation.set(0, 0, 0);
+  const px = q[MOCAP_PELVIS_POS], py = q[MOCAP_PELVIS_POS + 1], pz = q[MOCAP_PELVIS_POS + 2];
+  sk.pelvis.position.set(px, py, pz);
+  // The floor shadow stays under the hips as the dancer moves about its spot.
+  const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+  sk.shadow.position.set(px * c + pz * s, sk.shadow.position.y, -px * s + pz * c);
+  sk.shadow.scale.set(1, 1, 1);
+  return { hipHeight: py - ANKLE_Y, left: legFrom(left), right: legFrom(right) };
+}
+
 /** Poses the shared joints exactly as the original figure did and returns the leg solution. */
 export function poseSkeleton(sk: Skeleton, p: Performer, groundY: number): Stance {
+  if (p.mocap) return poseMocap(sk, p, p.mocap, groundY);
+  sk.shadow.position.set(0, sk.shadow.position.y, 0);
   const stance = stanceOf(p, THIGH, SHIN);
   sk.root.position.set(p.x, groundY, p.z);
   sk.body.position.set(0, p.pose.hop, 0);

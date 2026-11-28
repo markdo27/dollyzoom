@@ -163,8 +163,9 @@ describe('Berlin techno style', () => {
     expect(DANCE_STYLE_IDS).toContain('techno');
   });
 
-  test('dances on the spot: least ground of any style', () => {
-    for (const other of DANCE_STYLE_IDS.filter((s) => s !== 'techno')) {
+  test('dances on the spot: least ground of any stepped style', () => {
+    // The mocap medleys stand still on the route and move about their spot instead.
+    for (const other of DANCE_STYLE_IDS.filter((s) => s !== 'techno' && !s.startsWith('mocap-'))) {
       expect(routineTravel('techno')).toBeLessThan(routineTravel(other));
     }
   });

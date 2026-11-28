@@ -1,14 +1,16 @@
 // Beat-locked dance routines for the travelling figure: six distinct 32-beat styles (each four
 // 8-beat moves) ranging from understated Noir Groove and Lo-fi Walk to Hip-hop Pop-lock, the
-// original Upbeat Hop, a 90s Berlin warehouse techno stomp and the Rat Shuffle (src/dance-rat.ts).
+// original Upbeat Hop, a 90s Berlin warehouse techno stomp and the Rat Shuffle (src/dance-rat.ts),
+// plus four medleys of motion-captured clips (src/mocap.ts) that dance on the spot.
 // Pure numbers only; src/performer.ts places the figure and its feet, and src/scenes/person.ts
 // turns the result into joint rotations.
 import { STEP, hit, lerp, smooth, snap } from './dance-math';
 import { RAT_MOVES, RAT_PACE, RAT_PULSE } from './dance-rat';
+import type { MocapStyle } from './mocap';
 
 export { STEP } from './dance-math';
 
-export type DanceStyle = 'cool' | 'chill' | 'street' | 'upbeat' | 'techno' | 'rat';
+export type DanceStyle = 'cool' | 'chill' | 'street' | 'upbeat' | 'techno' | 'rat' | MocapStyle;
 
 export interface DanceStyleInfo {
   readonly id: DanceStyle;
@@ -22,6 +24,10 @@ export const DANCE_STYLES: readonly DanceStyleInfo[] = [
   { id: 'upbeat', name: 'Upbeat (Bounce)' },
   { id: 'techno', name: 'Berlin Techno (old school)' },
   { id: 'rat', name: 'Rat Shuffle (6 a.m. rave)' },
+  { id: 'mocap-hiphop', name: 'Hip-hop Medley (mocap)' },
+  { id: 'mocap-club', name: 'Club Night (mocap)' },
+  { id: 'mocap-latin', name: 'Latin Social (mocap)' },
+  { id: 'mocap-party', name: 'Party Mix (mocap)' },
 ];
 
 export const DANCE_STYLE_IDS: readonly DanceStyle[] = DANCE_STYLES.map((s) => s.id);
@@ -441,7 +447,7 @@ function doubleStomp(beat: number, phase: number): DancePose {
   };
 }
 
-const STYLES: Readonly<Record<DanceStyle, StyleSpec>> = {
+const STYLES: Readonly<Record<Exclude<DanceStyle, MocapStyle>, StyleSpec>> = {
   cool: {
     moves: [noirStrut, hatPoise, noirGlide, noirTurn],
     pace: COOL_PACE,
@@ -486,7 +492,27 @@ const STYLES: Readonly<Record<DanceStyle, StyleSpec>> = {
   },
 };
 
-const specOf = (style: DanceStyle): StyleSpec => STYLES[style] ?? STYLES.cool;
+// Mocap medleys (src/mocap.ts) dance on the spot from captured clips. These specs only cover the
+// moment before the clips have loaded: a familiar routine, stepping in place.
+const IN_PLACE = [0, 0, 0, 0] as const;
+const mocapSpec = (moves: StyleSpec['moves']): StyleSpec => ({
+  moves,
+  pace: IN_PLACE,
+  pulse: [0.5, 0.5, 0.5, 0.5],
+  spinQuarters: 0,
+  faceAudience: false,
+});
+
+const MOCAP_STYLES: Readonly<Record<MocapStyle, StyleSpec>> = {
+  'mocap-hiphop': mocapSpec([twoStep, popLock, crossSwagger, twoStep]),
+  'mocap-club': mocapSpec([berlinStomp, punchChop, fistPump, doubleStomp]),
+  'mocap-latin': mocapSpec([chillWalk, chillLook, chillSway, chillWalk]),
+  'mocap-party': mocapSpec([bounceClap, pump, sway, bounceClap]),
+};
+
+const ALL_STYLES: Readonly<Record<DanceStyle, StyleSpec>> = { ...STYLES, ...MOCAP_STYLES };
+
+const specOf = (style: DanceStyle): StyleSpec => ALL_STYLES[style] ?? STYLES.cool;
 
 function blendArm(a: ArmPose, b: ArmPose, t: number): ArmPose {
   return { swing: lerp(a.swing, b.swing, t), lift: lerp(a.lift, b.lift, t), elbow: lerp(a.elbow, b.elbow, t) };

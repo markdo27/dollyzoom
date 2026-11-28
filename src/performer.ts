@@ -2,6 +2,7 @@
 // stands, plus the leg solver that reaches those feet. Pure numbers; src/scenes/person.ts applies
 // them to the rig and src/scene.ts puts the figure in the set.
 import { danceAt, faceAnchorAt, faceAt, stepAt, travelAt, turnAt, type DancePose, type DanceStyle } from './dance';
+import { isMocapStyle, mocapAt, MOCAP_PELVIS_POS } from './mocap';
 import { laneOffset, lerpAngle, routePoint, type Route } from './route';
 
 /** Half the distance between the hip joints, metres. */
@@ -32,6 +33,8 @@ export interface Performer {
   readonly pose: DancePose;
   readonly left: FootTarget;
   readonly right: FootTarget;
+  /** A captured pose from src/mocap.ts that replaces the procedural joints, when one is playing. */
+  readonly mocap?: Float32Array;
 }
 
 /**
@@ -39,6 +42,8 @@ export interface Performer {
  * for the sway move. The turn's direction is fixed at one beat per turn, so a corner cannot flip it.
  */
 function facing(b: number, route: Route, heading: number, style: DanceStyle): number {
+  // Captured medleys dance on the spot to the audience, turning only as the clip turns.
+  if (isMocapStyle(style)) return lerpAngle(heading, 0, 1);
   const along = heading + turnAt(b, style);
   const face = faceAt(b, style);
   if (face <= 0) return along;
@@ -70,6 +75,12 @@ export function performerAt(beats: number, route: Route, lane = 0, style: DanceS
   // Stepping sideways the feet pass each other: one goes in front, the other behind.
   const gap = 2 * HIP_HALF + out.left - out.right;
   const crossed = Math.min(1, Math.max(0, (0.2 - gap) / 0.3));
+  const mocap = isMocapStyle(style) ? mocapAt(style, b) : null;
+  if (mocap) {
+    const still: FootTarget = { forward: 0, out: 0, lift: 0 };
+    const sway = mocap[MOCAP_PELVIS_POS];
+    return { x: spot.x, z: spot.z, yaw, pose: { ...pose, drop: 0, hop: 0, stride: 0, sway }, left: still, right: still, mocap };
+  }
   return {
     x: spot.x,
     z: spot.z,
