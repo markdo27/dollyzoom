@@ -29,7 +29,16 @@ const BEAT_PULSE = 0.18;
 const PULSE_ATTACK = 0.05;
 const FACE_HAZE = 0.18;
 const BACK_DEPTH: Readonly<Record<SignStyle, number>> = { neon: 0.08, board: 0.22, blade: 0.26, marquee: 0.3 };
-const FONT = '"Arial Narrow", "Roboto Condensed", "Segoe UI", Arial, sans-serif';
+// The site's own display face. It is a web font, so the canvases are drawn again once it has loaded.
+const FONT = '"FATFK", "Google Sans", "Arial Narrow", sans-serif';
+const WEIGHT = 700;
+const FONT_PROBE = `${WEIGHT} 100px "FATFK"`;
+
+/** Resolves when the sign face is ready; at once when there is no font API (tests, old browsers). */
+function signFontReady(): Promise<unknown> {
+  if (typeof document === 'undefined' || !document.fonts?.load) return Promise.resolve();
+  return document.fonts.load(FONT_PROBE).catch(() => undefined);
+}
 
 const STYLE_LOOK: Readonly<Record<SignStyle, { readonly back: PaletteKey; readonly text: PaletteKey | null; readonly gain: number }>> = {
   neon: { back: 'dark', text: null, gain: NEON_GAIN },
@@ -62,7 +71,7 @@ const texSize = (metres: number): number => Math.max(MIN_TEX, Math.min(MAX_TEX, 
 
 /** Largest bold font that keeps `text` inside the box. */
 function fitFont(ctx: CanvasRenderingContext2D, text: string, maxW: number, maxH: number): number {
-  ctx.font = `800 100px ${FONT}`;
+  ctx.font = `${WEIGHT} 100px ${FONT}`;
   const w = Math.max(1, ctx.measureText(text).width);
   return Math.max(8, Math.min(maxH, (100 * maxW) / w));
 }
@@ -82,7 +91,7 @@ function drawFace(canvas: HTMLCanvasElement, style: SignStyle, text: string, bul
     const n = Math.max(1, chars.length);
     const cell = (H * 0.9) / n;
     const size = Math.min(W * 0.7, cell * 0.86);
-    ctx.font = `800 ${size}px ${FONT}`;
+    ctx.font = `${WEIGHT} ${size}px ${FONT}`;
     chars.forEach((ch, i) => ctx.fillText(ch, W / 2, H * 0.05 + cell * (i + 0.5)));
     ctx.lineWidth = Math.max(2, W * 0.04);
     ctx.strokeRect(W * 0.08, H * 0.02, W * 0.84, H * 0.96);
@@ -91,7 +100,7 @@ function drawFace(canvas: HTMLCanvasElement, style: SignStyle, text: string, bul
   const marquee = style === 'marquee';
   const inset = marquee ? Math.min(W, H) * 0.2 : 0;
   const size = fitFont(ctx, text, (W - inset * 2) * 0.88, (H - inset * 2) * (style === 'neon' ? 0.66 : 0.6));
-  ctx.font = `800 ${size}px ${FONT}`;
+  ctx.font = `${WEIGHT} ${size}px ${FONT}`;
   if (style === 'neon') {
     // Soft glow, then a thinner hot core on top: reads as a tube even before bloom.
     ctx.shadowColor = '#fff';
@@ -204,13 +213,24 @@ export function createSignage(spots: readonly SignSpot[]): Signage {
     });
   };
 
+  let lastTexts: readonly string[] = [];
+  let disposed = false;
+  const paint = (texts: readonly string[], force: boolean): void => {
+    lastTexts = texts;
+    for (const s of signs) {
+      const text = (s.spot.text ?? texts[s.spot.slot] ?? '').trim();
+      if (force || text !== s.text) redraw(s, text);
+    }
+  };
+  // Anything drawn before the face arrived used the fallback; draw it again in FATFK.
+  void signFontReady().then(() => {
+    if (!disposed) paint(lastTexts, true);
+  });
+
   return {
     group,
     setTexts(texts) {
-      for (const s of signs) {
-        const text = (s.spot.text ?? texts[s.spot.slot] ?? '').trim();
-        if (text !== s.text) redraw(s, text);
-      }
+      paint(texts, false);
     },
     setColors(c) {
       for (const [key, m] of backMats) m.color.setHex(c.colors[key], THREE.SRGBColorSpace);
@@ -234,6 +254,7 @@ export function createSignage(spots: readonly SignSpot[]): Signage {
       }
     },
     dispose() {
+      disposed = true;
       for (const s of signs) {
         s.face.geometry.dispose();
         s.face.material.dispose();

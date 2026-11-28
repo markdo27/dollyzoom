@@ -3,6 +3,7 @@
 // wings of arched windows lit along the cornice. Shophouses with shop boards line both sidewalks
 // under tamarind trees and lamp posts; motorbikes park in rows, a bánh mì cart and a juice cart
 // trade at the kerb, and a cyclo pedals past. Units are metres; the gate stands at z = -LEN.
+import type { ExtraSpot } from '../extras';
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
 import type { LightBeam, SceneDef, SignSpot } from './types';
@@ -155,6 +156,9 @@ function parkedBikes(p: PartBuilder): void {
   }
 }
 
+/** Near end of the juice press, metres: clear of the parked bike rows at z -31..-34.1 and -44..-47.1. */
+const JUICE_Z = -35;
+
 /** A glass-cased bánh mì cart under a lamp, and a sugarcane juice press with its stools. */
 function carts(p: PartBuilder): void {
   const [x0, x1] = [-ROAD - 1.9, -ROAD - 0.5];
@@ -165,13 +169,14 @@ function carts(p: PartBuilder): void {
   p.box('tile', [x0 - 0.05, x1 + 0.05, WALK_H + 1.5, WALK_H + 1.58, z0 + 0.05, z1 - 0.05]);
   p.box('light', [x0 + 0.4, x1 - 0.4, WALK_H + 1.42, WALK_H + 1.48, z0 - 0.3, z1 + 0.3], false);
   for (const z of [z0 - 0.15, z1 + 0.15]) p.box('dark', [x0 + 0.1, x0 + 0.2, WALK_H, WALK_H + 0.3, z, z - 0.08]);
-  // Juice press on the other kerb, with plastic stools.
+  // Juice press on the other kerb, with plastic stools, in the gap between two rows of bikes.
   const jx = ROAD + 0.6;
-  p.box('trainBody', [jx, jx + 1.0, WALK_H, WALK_H + 1.0, -33, -34.6]);
-  p.box('rail', [jx + 0.1, jx + 0.9, WALK_H + 1.0, WALK_H + 1.35, -33.3, -34.1]);
-  p.box('tileAlt', [jx + 0.3, jx + 0.4, WALK_H + 1.0, WALK_H + 2.2, -34.3, -34.4], false);
+  const jz = JUICE_Z;
+  p.box('trainBody', [jx, jx + 1.0, WALK_H, WALK_H + 1.0, jz, jz - 1.6]);
+  p.box('rail', [jx + 0.1, jx + 0.9, WALK_H + 1.0, WALK_H + 1.35, jz - 0.3, jz - 1.1]);
+  p.box('tileAlt', [jx + 0.3, jx + 0.4, WALK_H + 1.0, WALK_H + 2.2, jz - 1.3, jz - 1.4], false);
   for (let k = 0; k < 4; k++) {
-    const z = -35.2 - k * 0.6;
+    const z = jz - 2.2 - k * 0.6;
     const x = jx + 0.2 + (k % 2) * 0.7;
     p.box(k % 2 ? 'signal' : 'trainBody', [x, x + 0.32, WALK_H, WALK_H + 0.42, z, z - 0.32]);
   }
@@ -366,6 +371,18 @@ const BEN_THANH_SIGNS: readonly SignSpot[] = [
   { x: FRONT, y: 4.6, z: -46, w: 3.4, h: 0.85, face: 'right', style: 'neon', slot: 3, broken: true },
 ];
 
+/** Locals on the sidewalks: the two stall keepers, their customers, tourists, a shopper, a gánh seller. */
+const EXTRAS: readonly ExtraSpot[] = [
+  { x: -9.6, z: -18.8, y: 0.15, yaw: Math.PI / 2, look: 'banhmi', act: 'vend' },
+  { x: 9.2, z: JUICE_Z - 0.8, y: 0.15, yaw: -Math.PI / 2, look: 'juice', act: 'vend', seed: 2 },
+  { x: 7.96, z: JUICE_Z - 2.36, y: 0.15, yaw: -Math.PI / 2, look: 'shopper', act: 'sit', seat: 0.57, seed: 1 },
+  { x: 8.66, z: JUICE_Z - 2.96, y: 0.15, yaw: -Math.PI / 2, look: 'commuter', act: 'sit', seat: 0.57, seed: 5 },
+  { x: -7.4, z: -13.4, y: 0.15, yaw: Math.PI / 2, look: 'tourist', act: 'photo' },
+  { x: -7.5, z: -14.3, y: 0.15, yaw: Math.PI / 2, look: 'tourist', act: 'cheer', seed: 3 },
+  { x: 10, z: -22.5, y: 0.15, yaw: Math.PI, look: 'shopper', act: 'walk', to: [10, -29.5], seed: 6 },
+  { x: -5.6, z: -43, yaw: Math.PI, look: 'ganh', act: 'walk', to: [-5.6, -56], carry: true, seed: 2 },
+];
+
 export const benthanh: SceneDef = {
   id: 'benthanh',
   name: 'Ben Thanh Market, Saigon',
@@ -386,6 +403,7 @@ export const benthanh: SceneDef = {
     [-1.2, -38],
     [-1.2, -9],
   ],
+  extras: EXTRAS,
   followerLane: -0.42,
   orbitRadius: 3,
   openAir: true,

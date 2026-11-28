@@ -4,6 +4,7 @@
 // beside it, in and out of a tunnel in the far wall. At the far end a stone fireplace with
 // stockings on the mantel and the "NORTH POLE" board above it, a decorated tree in the corner and
 // presents piled everywhere. Snow sits on the window sills. Units are metres; the hall ends at z = -LEN.
+import type { ExtraSpot } from '../extras';
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
 import type { LightBeam, SceneDef, SignSpot } from './types';
@@ -412,6 +413,19 @@ const WORKSHOP_SIGNS: readonly SignSpot[] = [
   { x: W, y: 3.7, z: -28, w: 2.6, h: 0.6, face: 'right', style: 'neon', slot: 3, broken: true },
 ];
 
+/** Santa's helpers: elves on crates at the workbenches, one loading the belt, one trimming the tree,
+ * two dancing by the fire. */
+const ELF_CRATE = 0.38;
+const EXTRAS: readonly ExtraSpot[] = [
+  ...[-4, -12, -20, -28].map(
+    (z, i): ExtraSpot => ({ x: -5.05, z, y: ELF_CRATE, crate: ELF_CRATE, yaw: -Math.PI / 2, look: 'elfGreen', act: 'work', seed: i * 1.5 }),
+  ),
+  { x: 4.9, z: -10, y: 0.25, crate: 0.25, yaw: Math.PI / 2, look: 'elfRed', act: 'vend', seed: 1 },
+  { x: -2.4, z: -37.2, yaw: -Math.PI / 4, look: 'elfRed', act: 'vend', seed: 3 },
+  { x: 1.2, z: -36.6, yaw: 0, look: 'elfGreen', act: 'groove', style: 'upbeat', seed: 2 },
+  { x: -0.6, z: -36.9, yaw: 0, look: 'elfRed', act: 'groove', style: 'chill', seed: 5 },
+];
+
 export const workshop: SceneDef = {
   id: 'workshop',
   name: "Santa's Workshop",
@@ -432,6 +446,7 @@ export const workshop: SceneDef = {
     [0.9, -30],
     [0.9, -7],
   ],
+  extras: EXTRAS,
   followerLane: -0.4,
   orbitRadius: 1.6,
   lights: workshopLights(),

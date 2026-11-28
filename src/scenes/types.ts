@@ -4,6 +4,7 @@ import type { Shot } from '../camera-math';
 import type { Aspect } from '../config';
 import type { PaletteKey } from '../palette';
 import type { TrainTrip } from '../timeline';
+import type { ExtraSpot } from '../extras';
 
 export interface SceneFraming {
   /** Half height of the window on the aim plane, metres. */
@@ -111,4 +112,6 @@ export interface SceneDef {
    * while the colour palettes keep their exact values.
    */
   readonly filmKeys?: Readonly<Partial<Record<PaletteKey, number>>>;
+  /** Secondary characters living in the set (src/extras.ts). Each must stand clear of the route. */
+  readonly extras?: readonly ExtraSpot[];
 }

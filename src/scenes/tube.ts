@@ -3,6 +3,7 @@
 // name on the curved track wall between poster frames, "Way out" passages open off the left wall,
 // a dot-matrix indicator hangs over the platform and a round-roofed tube train with red doors
 // runs in out of the dark running tunnel. Units are metres; the platform runs from z = 0 to -LEN.
+import type { ExtraSpot } from '../extras';
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
 import type { LightBeam, SceneDef, SignSpot } from './types';
@@ -360,6 +361,18 @@ const TUBE_SIGNS: readonly SignSpot[] = [
   { x: flushX(-1, 3.13), y: 2.85, z: -36, w: 2.4, h: 0.4, face: 'left', style: 'board', slot: 1 },
 ];
 
+/** Locals on the platform: bench readers, waiting commuters, a busker and a passer-by deep down. */
+const EXTRAS: readonly ExtraSpot[] = [
+  { x: -2.85, z: -8.2, yaw: Math.PI / 2, look: 'reader', act: 'sit', seat: 0.5 },
+  { x: -2.85, z: -20.0, yaw: Math.PI / 2, look: 'commuter', act: 'sit', seat: 0.5, seed: 3 },
+  { x: -2.55, z: -14.5, yaw: Math.PI / 2, look: 'commuter', act: 'wait', seed: 1 },
+  { x: -2.5, z: -26, yaw: Math.PI / 2, look: 'gent', act: 'wait', seed: 5 },
+  { x: -2.6, z: -36, yaw: Math.PI / 2, look: 'busker', act: 'busk' },
+  // The deep end stays near the wall: a telephoto shot stacks anything on the axis right
+  // behind the lead, so the middle of the platform is kept clear past the busker.
+  { x: -2.4, z: -42, yaw: Math.PI, look: 'reader', act: 'walk', to: [-2.4, -58], seed: 4 },
+];
+
 export const tube: SceneDef = {
   id: 'tube',
   name: 'London Underground',
@@ -381,6 +394,7 @@ export const tube: SceneDef = {
     [0.3, -40],
     [0.3, -8],
   ],
+  extras: EXTRAS,
   followerLane: -0.4,
   orbitRadius: 1.6,
   lights: tubeLights(),

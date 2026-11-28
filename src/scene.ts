@@ -13,13 +13,21 @@ import type { PostSettings } from './post-settings';
 import { hazeUniforms } from './haze';
 import { createAtmosphere, type Atmosphere } from './atmosphere';
 import { createStageLights, type StageLights } from './lighting';
+import { buildExtra, type ExtraRig } from './scenes/extra-rig';
 
 export interface CastFrame {
   readonly lead: Performer | null;
   readonly follower: Performer | null;
   readonly groundY: number;
   readonly beats: number;
+  /** Camera spot and view direction on the ground plane: extras right in front of the lens hide. */
+  readonly eye?: { readonly x: number; readonly z: number; readonly fx: number; readonly fz: number };
+  /** Show the scene's secondary characters (default true). */
+  readonly extras?: boolean;
 }
+
+/** Extras nearer the lens than this, metres in depth, are hidden so they never fill the frame. */
+const EXTRA_NEAR = 1.5;
 
 export interface LensFrame {
   /** Turns the camera about its own axis, radians. */
@@ -104,6 +112,9 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
   scene.background = background;
   let parts: BuiltPart[] = [];
   let mover: BuiltPart | null = null;
+  let moverLength = 0;
+  let moverSpan: [number, number] | null = null;
+  let extras: ExtraRig[] = [];
   let lead: PersonRig | null = null;
   let follower: PersonRig | null = null;
   let atmosphere: Atmosphere | null = null;
@@ -150,6 +161,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     for (const part of parts) disposePart(part);
     if (lead) disposeObject(lead.root);
     if (follower) disposeObject(follower.root);
+    for (const e of extras) disposeObject(e.root);
     atmosphere?.dispose();
     stage?.dispose();
     stage = null;
@@ -160,6 +172,8 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     sceneParts = new Set();
     filmKeys = undefined;
     mover = null;
+    moverSpan = null;
+    extras = [];
     lead = null;
     follower = null;
     atmosphere = null;
@@ -176,6 +190,9 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       clear();
       const statics = def.build();
       mover = def.mover ? def.mover.build() : null;
+      moverLength = def.mover?.length ?? 0;
+      extras = (def.extras ?? []).map(buildExtra);
+      for (const e of extras) e.root.visible = false;
       lead = buildPerson('lead', dancer);
       follower = buildPerson('shadow', dancer);
       lead.root.visible = false;
@@ -185,12 +202,12 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       leadSpot = null;
       sceneDepth = Math.max(40, Math.abs(def.bounds[5] - def.bounds[4]));
       const solids = mover ? [statics, mover] : [statics];
-      parts = [...solids, ...lead.parts, ...follower.parts];
+      parts = [...solids, ...lead.parts, ...follower.parts, ...extras.flatMap((e) => e.parts)];
       sceneParts = new Set(solids);
       filmKeys = def.filmKeys;
       signage = createSignage(def.signs ?? []);
       signage.setTexts(signTexts);
-      roots = [...solids.map((s) => s.group), lead.root, follower.root, atmosphere.group, stage.group, signage.group];
+      roots = [...solids.map((s) => s.group), lead.root, follower.root, ...extras.map((e) => e.root), atmosphere.group, stage.group, signage.group];
       for (const r of roots) scene.add(r);
       if (lastColors) setColors(lastColors);
     },
@@ -223,9 +240,16 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       if (!mover) return;
       mover.group.visible = z !== null;
       if (z !== null) mover.group.position.z = z;
+      moverSpan = z === null ? null : [z - moverLength, z];
     },
-    setCast({ lead: leadP, follower: followerP, groundY, beats }) {
+    setCast({ lead: leadP, follower: followerP, groundY, beats, eye, extras: showExtras = true }) {
       leadSpot = leadP ? { x: leadP.x, z: leadP.z } : null;
+      const world = { lead: leadSpot, mover: moverSpan };
+      for (const e of extras) {
+        if (showExtras) e.apply(beats, world);
+        const depth = eye ? (e.at.x - eye.x) * eye.fx + (e.at.z - eye.z) * eye.fz : Infinity;
+        e.root.visible = showExtras && depth > EXTRA_NEAR;
+      }
       castGroundY = groundY;
       if (lead) {
         lead.root.visible = leadP !== null;

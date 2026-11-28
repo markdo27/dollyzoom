@@ -592,7 +592,14 @@ function renderAt(clockBeats: number): void {
     : 0;
   const followerShown =
     followerP && followerDepth > lerp(FOLLOWER_NEAR, FOLLOWER_NEAR_ORBIT, orbitIn) ? followerP : null;
-  view.setCast({ lead: leadP, follower: followerShown, groundY: def.vertigo.subject[1], beats: setBeats });
+  view.setCast({
+    lead: leadP,
+    follower: followerShown,
+    groundY: def.vertigo.subject[1],
+    beats: setBeats,
+    eye: { x: pose.position[0], z: pose.position[2], fx: fwd[0], fz: fwd[2] },
+    extras: settings.extras,
+  });
 
   // Lens tricks: the punch only runs with the clock, so a paused frame shows the plain framing.
   const punch = !playing ? 1 : story ? storyPunchAt(b, settings.punch) : punchAt(b, settings.punch);
@@ -855,6 +862,7 @@ function syncControls(): void {
   $('modeVertigo').setAttribute('aria-pressed', String(isVertigo));
   $('modeStory').setAttribute('aria-pressed', String(isStory));
   $<HTMLInputElement>('partner').checked = s.partner;
+  $<HTMLInputElement>('extras').checked = s.extras;
   $('partnerWrap').classList.toggle('hidden', !isStory);
   $<HTMLInputElement>('orbit').checked = s.orbit;
   $('orbitWrap').classList.toggle('hidden', !isStory);
@@ -1045,6 +1053,9 @@ function bind(): void {
   );
   $<HTMLInputElement>('partner').addEventListener('change', (e) =>
     update({ partner: (e.target as HTMLInputElement).checked }),
+  );
+  $<HTMLInputElement>('extras').addEventListener('change', (e) =>
+    update({ extras: (e.target as HTMLInputElement).checked }),
   );
   $<HTMLInputElement>('stopMotion').addEventListener('change', (e) =>
     update({ stopMotion: (e.target as HTMLInputElement).checked }),
