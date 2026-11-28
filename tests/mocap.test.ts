@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { performerAt } from '../src/performer';
 import {
+  beatTime,
   clipTime,
   mocapAt,
   MOCAP_PELVIS_POS,
@@ -107,5 +108,37 @@ describe('mocap medley', () => {
   it('falls back to the procedural moves while a style is still loading', () => {
     const p = performerAt(3, ROUTE, 0, 'mocap-party');
     expect(p.mocap).toBeUndefined();
+  });
+});
+
+describe('mocap beat maps', () => {
+  const packed = (beats: number[], loop: boolean): PackedClip => ({
+    id: 'm', frames: 60, fps: 30, beat: 0.5, phase: beats[0], loop, beats,
+    q: Buffer.from(new Int16Array(60 * 15 * 3).buffer).toString('base64'),
+    p: Buffer.from(new Int16Array(60 * 3).fill(900).buffer).toString('base64'),
+  });
+
+  it('lands each clip beat on its mapped second and never runs backwards', () => {
+    const c = unpackClip(packed([0.1, 0.55, 1.1, 1.5, 1.95], false));
+    [0.1, 0.55, 1.1, 1.5, 1.95].forEach((t, i) => expect(beatTime(c, i)).toBeCloseTo(t, 5));
+    let prev = -Infinity;
+    for (let b = -1; b <= 5; b += 0.01) {
+      const t = beatTime(c, b);
+      expect(t).toBeGreaterThan(prev);
+      prev = t;
+    }
+  });
+
+  it('wraps a looping map into the next lap without a jump', () => {
+    const c = unpackClip(packed([0.2, 0.7, 1.25, 1.7], true));
+    expect(beatTime(c, 4)).toBeCloseTo(0.2 + 2, 5);
+    expect(beatTime(c, 3.999)).toBeCloseTo(beatTime(c, 4.001), 2);
+    expect(beatTime(c, -1)).toBeCloseTo(1.7 - 2, 5);
+  });
+
+  it('ignores a map that does not rise', () => {
+    const c = unpackClip(packed([0.1, 0.9, 0.5], false));
+    expect(c.beats).toBeUndefined();
+    expect(beatTime(c, 2)).toBeCloseTo(0.1 + 2 * 0.5);
   });
 });

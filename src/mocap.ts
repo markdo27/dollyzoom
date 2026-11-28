@@ -1,7 +1,9 @@
 // Motion-captured dance medleys. Mixamo clips are retargeted offline onto the shared dancer rig
 // (qa/bake_mocap.mjs; the raw files never ship) and packed per style into public/mocap/<style>.json.
 // A medley is the usual 32-beat routine: four 8-beat segments, one clip each, time-warped onto the
-// song's beats and crossfaded into the next. Pure numbers; src/scenes/dancers/rig.ts applies them.
+// song's beats and crossfaded into the next. Each clip carries a beat map (G:/OPENCODE/mocap/tools/
+// hits.py: where the dancer really brakes on each beat), so its hits land on the song's beats instead
+// of drifting with one even stretch. Pure numbers; src/scenes/dancers/rig.ts applies them.
 
 export type MocapStyle = 'mocap-hiphop' | 'mocap-club' | 'mocap-latin' | 'mocap-party';
 
@@ -43,6 +45,10 @@ export interface MocapClip {
   readonly phase: number;
   /** A short clip whose last frame runs into its first. */
   readonly loop: boolean;
+  /** Clip seconds of each of its beats, rising; a loop's beats repeat every clip length. */
+  readonly beats?: Float32Array;
+  /** Tangents of the beat map (seconds per beat) for a monotone cubic through `beats`. */
+  readonly slopes?: Float32Array;
   /** frames x joints x (x, y, z, w). */
   readonly q: Float32Array;
   /** frames x (x, y, z), metres in the figure's axes. */
@@ -56,6 +62,7 @@ export interface PackedClip {
   readonly beat: number;
   readonly phase: number;
   readonly loop: boolean;
+  readonly beats?: readonly number[];
   readonly q: string;
   readonly p: string;
 }
@@ -95,7 +102,32 @@ export function unpackClip(c: PackedClip): MocapClip {
   }
   const p = new Float32Array(pi.length);
   for (let i = 0; i < pi.length; i++) p[i] = pi[i] * MM;
-  return { id: c.id, frames: c.frames, fps: c.fps, beat: c.beat, phase: c.phase, loop: c.loop, q, p };
+  const base = { id: c.id, frames: c.frames, fps: c.fps, beat: c.beat, phase: c.phase, loop: c.loop, q, p };
+  const map = beatMap(c);
+  return map ? { ...base, ...map } : base;
+}
+
+/** A clip's beat map with Fritsch-Butland tangents, or nothing if the pack has none (or a bad one). */
+function beatMap(c: PackedClip): { beats: Float32Array; slopes: Float32Array } | null {
+  const list = c.beats;
+  if (!list || list.length < 2) return null;
+  const n = list.length;
+  const d = c.frames / c.fps;
+  const beats = Float32Array.from(list);
+  const steps = new Float32Array(c.loop ? n : n - 1);
+  for (let i = 0; i < steps.length; i++) steps[i] = (i + 1 < n ? beats[i + 1] : beats[0] + d) - beats[i];
+  if (steps.some((x) => !(x > 0))) {
+    console.warn(`Mocap clip ${c.id} has a beat map that does not rise; using its even beat.`);
+    return null;
+  }
+  const slopes = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const before = i > 0 ? steps[i - 1] : c.loop ? steps[n - 1] : steps[0];
+    const after = i < steps.length ? steps[i] : before;
+    // Harmonic mean of the neighbouring steps keeps the warp monotone (Fritsch-Butland).
+    slopes[i] = (2 * before * after) / (before + after);
+  }
+  return { beats, slopes };
 }
 
 /** Starts fetching a style's clips once; until they arrive the style dances its fallback moves. */
@@ -138,7 +170,35 @@ export function timeScale(c: MocapClip): number {
 }
 
 /** Whole clip beats after the downbeat that a long clip can play. */
-const usableBeats = (c: MocapClip): number => Math.floor((duration(c) - c.phase) / c.beat);
+const usableBeats = (c: MocapClip): number =>
+  c.beats ? c.beats.length - 1 : Math.floor((duration(c) - c.phase) / c.beat);
+
+/** Clip seconds at clip beat `beat` (0 = its first downbeat), following the beat map if it has one. */
+export function beatTime(c: MocapClip, beat: number): number {
+  const { beats, slopes } = c;
+  if (!beats || !slopes) return c.phase + beat * c.beat;
+  const n = beats.length;
+  const i = Math.floor(beat);
+  let i0: number, i1: number, y0: number, y1: number;
+  if (c.loop) {
+    const lap = Math.floor(i / n);
+    i0 = i - lap * n;
+    i1 = (i0 + 1) % n;
+    y0 = beats[i0] + lap * duration(c);
+    y1 = beats[i1] + (i0 + 1 === n ? lap + 1 : lap) * duration(c);
+  } else {
+    // Past either end of the map the clip keeps its average beat.
+    if (i < 0) return beats[0] + beat * c.beat;
+    if (i >= n - 1) return beats[n - 1] + (beat - (n - 1)) * c.beat;
+    i0 = i;
+    i1 = i + 1;
+    y0 = beats[i0];
+    y1 = beats[i1];
+  }
+  const t = beat - i;
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * slopes[i0] + (3 * t2 - 2 * t3) * y1 + (t3 - t2) * slopes[i1];
+}
 
 /**
  * Clip time at `u` song beats into the segment danced in routine `routine`. A long clip moves on
@@ -150,7 +210,7 @@ export function clipTime(c: MocapClip, routine: number, u: number): number {
   const room = c.loop ? 0 : Math.max(0, usableBeats(c) - span);
   const slots = Math.floor(room / span) + 1;
   const start = c.loop ? 0 : (routine % slots) * span;
-  const t = c.phase + (start + u * k) * c.beat;
+  const t = beatTime(c, start + u * k);
   const d = duration(c);
   if (c.loop) return ((t % d) + d) % d;
   return Math.min(d - 1 / c.fps, Math.max(0, t));
