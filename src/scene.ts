@@ -38,6 +38,10 @@ export interface LensFrame {
   readonly beats?: number;
   /** Post Process tab values (grade, bloom, fog, ink). */
   readonly post?: PostSettings;
+  /** Story orbit: the camera turns about +y by this, radians (see src/orbit.ts). */
+  readonly yaw?: number;
+  /** 0..1 orbit weight: the haze also covers the set in front of the aim plane. */
+  readonly orbit?: number;
 }
 
 export interface SceneView {
@@ -58,6 +62,8 @@ export interface SceneView {
 }
 
 const VIEW_AXIS = new THREE.Vector3(0, 0, 1);
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
+const rollTurn = new THREE.Quaternion();
 /** Depth haze on colour palettes when the colour grade is on (noir gets the full 1). */
 const COLOUR_HAZE = 0.55;
 /** Aerial perspective from the cinematic light on colour palettes: haze share at full strength. */
@@ -227,13 +233,14 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       }
     },
     render(pose, fx = {}) {
-      // No rotation: the camera always faces -z; the off-axis frustum does the "tilt".
+      // The camera faces -z (the off-axis frustum does the "tilt"), unless Story's orbit turns it.
       const f = pose.frustum;
       camera.fov = pose.fovDeg;
       camera.near = pose.near;
       camera.far = pose.far;
       camera.position.set(...pose.position);
-      camera.quaternion.setFromAxisAngle(VIEW_AXIS, fx.roll ?? 0);
+      camera.quaternion.setFromAxisAngle(UP_AXIS, fx.yaw ?? 0);
+      camera.quaternion.multiply(rollTurn.setFromAxisAngle(VIEW_AXIS, fx.roll ?? 0));
       camera.projectionMatrix.makePerspective(f.left, f.right, f.top, f.bottom, pose.near, pose.far);
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 
@@ -255,6 +262,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       const closer = fog > 1 ? 1 / (1 + (fog - 1) * 1.3) : 1;
       hazeUniforms.hazeAmount.value = hazeBase * Math.min(1, fog);
       hazeUniforms.hazeAimZ.value = aimZ;
+      hazeUniforms.hazeBack.value = Math.min(1, Math.max(0, fx.orbit ?? 0));
       hazeUniforms.hazeNear.value = Math.min(14, sceneDepth * 0.1) * closer;
       hazeUniforms.hazeFar.value = Math.min(125, sceneDepth * 0.78) * closer;
       atmosphere?.update({ noir, cine, selectiveColor, beats: fx.beats ?? 0, aimZ, fog });

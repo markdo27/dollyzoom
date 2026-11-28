@@ -275,6 +275,8 @@ export const street: SceneDef = {
     [-0.2, -10],
   ],
   followerLane: -0.55,
+  orbitRadius: 3.5,
+  orbitClearance: 2.2,
   openAir: true,
   lights: STREET_LIGHTS,
   // Eye about 12 m up at the wide end (16:9), looking diagonally down the road: the angle the

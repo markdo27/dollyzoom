@@ -260,6 +260,7 @@ export const alley: SceneDef = {
     [-0.55, -9],
   ],
   followerLane: -0.42,
+  orbitRadius: 2.0,
   openAir: true,
   lights: ALLEY_LIGHTS,
   highAngle: { lift: 2.8, frame: 1.32, vy: 0.86, spread: 0.75 },

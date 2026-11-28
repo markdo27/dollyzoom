@@ -39,6 +39,8 @@ export interface Settings {
   readonly stopMotion: boolean;
   /** Story mode: the shadow partner who follows and joins the duet. */
   readonly partner: boolean;
+  /** Story mode: the camera circles the pair once (360 orbit) during the duet. */
+  readonly orbit: boolean;
   /** Raised camera per scene, for scenes that offer one. */
   readonly highAngle: Readonly<Record<SceneId, boolean>>;
   readonly bpm: number;
@@ -107,6 +109,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tiltShift: sanitizeTiltShift(null),
   stopMotion: true,
   partner: true,
+  orbit: true,
   highAngle: sanitizeHighAngle(null),
   bpm: DEFAULTS.bpm,
   moveFraction: DEFAULTS.moveFraction,
@@ -158,6 +161,7 @@ export function sanitize(raw: unknown): Settings {
     tiltShift: sanitizeTiltShift(r.tiltShift),
     stopMotion: typeof r.stopMotion === 'boolean' ? r.stopMotion : d.stopMotion,
     partner: typeof r.partner === 'boolean' ? r.partner : d.partner,
+    orbit: typeof r.orbit === 'boolean' ? r.orbit : d.orbit,
     highAngle: sanitizeHighAngle(r.highAngle),
     // Two decimals: a detected song tempo like 123.47 must not drift by rounding.
     bpm: Math.round(num(r.bpm, MIN_BPM, MAX_BPM, d.bpm) * 100) / 100,

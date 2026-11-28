@@ -129,6 +129,7 @@
               </div>
               <p id="modeHint" class="hint"></p>
               <label class="check" id="partnerWrap"><input id="partner" type="checkbox" role="switch" /> Add a dance partner</label>
+              <label class="check" id="orbitWrap"><input id="orbit" type="checkbox" role="switch" /> 360 orbit in the duet</label>
               <div id="vertigoWrap" class="stack">
                 <label class="field">One vertigo cycle <output id="vertigoBeatsOut"></output>
                   <input id="vertigoBeats" type="range" min="4" max="32" step="2" />
@@ -228,6 +229,7 @@
                 <select id="music">
                   <option value="none">No music</option>
                   <option value="synth">Built-in tracks</option>
+                  <option value="strudel">Strudel code</option>
                   <option value="file">Your own track...</option>
                 </select>
               </label>
@@ -243,6 +245,18 @@
                   </select>
                 </div>
                 <p id="trackInfo" class="hint"></p>
+              </div>
+              <div id="strudelWrap" class="stack hidden">
+                <label class="field">Pattern
+                  <select id="strudelPreset"></select>
+                </label>
+                <textarea id="strudelCode" class="code" rows="12" spellcheck="false" autocomplete="off"
+                  aria-label="Strudel pattern code"></textarea>
+                <button id="strudelRender" type="button" class="wide">Render and play</button>
+                <p id="strudelInfo" class="hint"></p>
+                <p class="hint">Patterns run on <a href="https://strudel.cc" target="_blank" rel="noopener">Strudel</a>
+                  (AGPL-3.0). Renders <span id="strudelBars"></span> bars that loop, using the built-in synths
+                  (sine, sawtooth, supersaw, sbd, white...). <a id="sourceLink" target="_blank" rel="noopener">Source code</a>.</p>
               </div>
               <p id="synthSection" class="hint"></p>
               <input id="musicFile" type="file" accept="audio/*" hidden />

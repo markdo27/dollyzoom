@@ -578,6 +578,7 @@ export const market: SceneDef = {
     [-0.1, -9],
   ],
   followerLane: -0.42,
+  orbitRadius: 3,
   openAir: true,
   lights: marketLights(),
   // Film palettes: the lane is packed with bare bulbs, lit windows and a wide red gate, all close

@@ -219,6 +219,8 @@ export const corridor: SceneDef = {
     [-1.15, -8],
   ],
   followerLane: -0.45,
+  orbitRadius: 2.2,
+  orbitClearance: 1.2,
   lights: CORRIDOR_LIGHTS,
   mover: {
     label: 'A delivery robot rolls past',

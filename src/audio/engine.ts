@@ -58,6 +58,8 @@ export interface MusicEngine {
   fileSnapshot(): FileSong | null;
   /** Puts back a song file from `fileSnapshot`, stopped; `play` starts it. */
   restoreFile(song: FileSong): void;
+  /** Plays a rendered loop (a Strudel pattern) like a song file whose first beat is at `offset` seconds; stopped. */
+  useBuffer(buffer: AudioBuffer, offset?: number): void;
   /**
    * Ramps the volume down over `seconds`, then stops and puts the volume back. Any `play`, `pause`
    * or song change before then cancels the fade at once.
@@ -326,6 +328,19 @@ export function createMusicEngine(): MusicEngine {
     resetGain();
   };
 
+  /** Makes `buffer` the song, stopped, with its first beat at `at` seconds. */
+  const adoptBuffer = (buffer: AudioBuffer, at: number): void => {
+    cancelFade();
+    cancelRetempo();
+    stopFile();
+    stopSynth();
+    generation++;
+    song = null;
+    fileBuffer = buffer;
+    kind = 'file';
+    offset = at;
+  };
+
   return {
     kind: () => kind,
     position(heard = true) {
@@ -450,15 +465,11 @@ export function createMusicEngine(): MusicEngine {
     restoreFile(saved) {
       const data = saved as unknown as FileSongData;
       if (!data?.buffer) throw new Error('Could not restart your track.');
-      cancelFade();
-      cancelRetempo();
-      stopFile();
-      stopSynth();
-      generation++;
-      song = null;
-      fileBuffer = data.buffer;
-      kind = 'file';
-      offset = data.offset;
+      adoptBuffer(data.buffer, data.offset);
+    },
+    useBuffer(buffer, at = 0) {
+      if (!buffer || buffer.length === 0) throw new Error('The rendered loop is empty.');
+      adoptBuffer(buffer, Number.isFinite(at) ? at : 0);
     },
     fadeOut(seconds) {
       if (!ctx || !master || (!fileSource && !voice)) return;

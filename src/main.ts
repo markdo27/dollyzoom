@@ -20,12 +20,14 @@ import { DANCER_IDS, DANCER_NAMES, isDancerId } from './scenes/person';
 import { QUALITIES, type Quality } from './settings';
 import { createGovernor } from './quality';
 import { comicOnTwos } from './post-settings';
+import { orbitForward, orbitPose } from './orbit';
 import { previewSize, RESOLUTIONS, type Resolution } from './backing';
 import { DIRECTOR_MODES, directedAdjust, directorAt, type DirectorMode, type DirectorShot } from './director';
 import { initTabs } from './ui/tabs';
 import { createPostPanel } from './ui/post-panel';
 import { createSignInputs } from './ui/sign-inputs';
 import { createGame, type SongSnapshot } from './game/game';
+import { createStrudelSong } from './ui/strudel-song';
 import { revealLevels } from './game/menu';
 import { bindRangeFill, paintRanges } from './ui/range-fill';
 
@@ -77,7 +79,9 @@ let lastSection = '';
 let lastHalfHeight = 5;
 let taps: number[] = [];
 let dragMode: DragMode = 'move';
-let musicChoice: MusicKind = 'synth';
+/** What the Music tab plays. A Strudel pattern plays in the engine as a rendered loop ('file'). */
+type MusicChoice = MusicKind | 'strudel';
+let musicChoice: MusicChoice = 'synth';
 let volume = 0.8;
 let songText = '';
 let recording: { rec: Recording; endBeat: number; endAt: number; name: string } | null = null;
@@ -102,7 +106,7 @@ const game = createGame({
   song: (): SongSnapshot => ({
     choice: musicChoice,
     playing,
-    file: musicChoice === 'file' ? music.fileSnapshot() : null,
+    file: musicChoice === 'file' || musicChoice === 'strudel' ? music.fileSnapshot() : null,
     text: songText,
   }),
   startSong: (stillWanted) => startLevelSong(stillWanted),
@@ -110,6 +114,16 @@ const game = createGame({
   fadeSong: () => music.fadeOut(LEVEL_END_FADE),
   songPlaying: () => music.isPlaying(),
   canStart: () => recording === null,
+  status: setStatus,
+});
+
+const strudel = createStrudelSong({
+  music,
+  storage,
+  bpm: () => settings.bpm,
+  chosen: () => musicChoice === 'strudel',
+  resumeBeat: () => (playing && !game.active() ? (musicBeats() ?? beats) : null),
+  play: (b) => music.play(secondsFor(b)),
   status: setStatus,
 });
 
@@ -165,6 +179,12 @@ const STORY_CLOSE_TILT = 0.15;
 const STORY_TRAILS = 0.3;
 /** The partner hides when this close in front of the lens (metres), so it never fills the frame. */
 const FOLLOWER_NEAR = 2.5;
+/** In the orbit the lens is tucked in close to the pair, so the partner only hides right at the glass. */
+const FOLLOWER_NEAR_ORBIT = 0.7;
+/** Free space round the route when a scene does not say (metres). */
+const ORBIT_RADIUS = 4;
+/** Share of the duet lean left while the camera circles: the turn is the move, not the roll. */
+const ORBIT_ROLL_KEEP = 0.35;
 
 /** Story aim point: the lead, sliding to the middle of the pair as the duet forms. */
 function storyFocus(
@@ -191,7 +211,10 @@ function update(patch: Partial<Settings>, persist = true): void {
   if (storage && persist) saveSettings(storage, settings);
   if (settings.scene !== before.scene) view.setScene(scene());
   if (settings.aspect !== before.aspect || settings.resolution !== before.resolution) layout();
-  if (settings.bpm !== before.bpm) music.retempo(settings.bpm, beats);
+  if (settings.bpm !== before.bpm) {
+    music.retempo(settings.bpm, beats);
+    if (musicChoice === 'strudel') strudel.retempo();
+  }
   if (settings.dancer !== before.dancer) view.setDancer(settings.dancer);
   if (settings.signs !== before.signs) view.setSigns(settings.signs);
   if (settings.quality !== before.quality) {
@@ -221,6 +244,7 @@ function musicBeats(): number | null {
 /** Loads the chosen music if it is not loaded yet. Must run inside a user gesture the first time. */
 async function ensureMusic(): Promise<void> {
   if (musicChoice === 'synth' && music.kind() !== 'synth') await music.useSynth(settings.bpm, settings.track, settings.stems);
+  if (musicChoice === 'strudel' && !strudel.ready()) await strudel.render();
 }
 
 async function playMusicAt(b: number): Promise<void> {
@@ -274,10 +298,10 @@ async function restoreSong(prev: SongSnapshot): Promise<void> {
   beats = 0;
   lastBeat = -1;
   setPlaying(prev.playing, false);
-  const file = prev.choice === 'file' ? prev.file : null;
+  const file = prev.choice === 'file' || prev.choice === 'strudel' ? prev.file : null;
   if (file) {
     music.restoreFile(file);
-    musicChoice = 'file';
+    musicChoice = prev.choice;
     songText = prev.text;
   } else if (prev.choice === 'none') {
     musicChoice = 'none';
@@ -287,12 +311,13 @@ async function restoreSong(prev: SongSnapshot): Promise<void> {
     await music.useSynth(settings.bpm, settings.track, settings.stems);
   }
   syncControls();
-  if (playing && musicChoice === music.kind() && musicChoice !== 'none') await music.play(secondsFor(0));
+  const engineKind: MusicKind = musicChoice === 'strudel' ? 'file' : musicChoice;
+  if (playing && engineKind === music.kind() && engineKind !== 'none') await music.play(secondsFor(0));
   setStatus(prev.choice === 'file' && !file ? 'Left the level. Pick your track again in the Music tab.' : 'Left the level.');
   syncControls();
 }
 
-async function chooseMusic(kind: MusicKind): Promise<void> {
+async function chooseMusic(kind: MusicChoice): Promise<void> {
   if (kind === 'file') {
     // The song stays on this device: it is decoded in the browser and never uploaded.
     musicFile.click();
@@ -300,7 +325,12 @@ async function chooseMusic(kind: MusicKind): Promise<void> {
     return;
   }
   musicChoice = kind;
-  if (kind === 'none') {
+  if (kind === 'strudel') {
+    music.useNone();
+    songText = '';
+    syncControls();
+    await strudel.render();
+  } else if (kind === 'none') {
     music.useNone();
     songText = '';
     setStatus('Music off.');
@@ -488,7 +518,7 @@ function renderAt(b: number): void {
       ? [x0, x1, y0, y1, Math.min(z0, moverZ - mover.length), Math.max(z1, moverZ + 0.5)]
       : [x0, x1, y0, y1, z0, z1];
 
-  const pose = cameraPose({
+  const flatPose = cameraPose({
     mix,
     minFovDeg: minFov,
     maxFovDeg: maxFov,
@@ -498,6 +528,22 @@ function renderAt(b: number): void {
     shot,
     bounds,
   });
+  // Story's duet: the whole rig circles the pair once and lands back on the plain pose.
+  const orbitIn = story && settings.orbit ? story.orbitIn : 0;
+  const pose =
+    orbitIn > 0 && story
+      ? orbitPose({
+          pose: flatPose,
+          pivot: f.centre,
+          turns: story.orbit,
+          weight: orbitIn,
+          radius: def.orbitRadius ?? ORBIT_RADIUS,
+          clearance: def.orbitClearance,
+          halfHeight: f.halfHeight,
+          bounds,
+        })
+      : { ...flatPose, yaw: 0 };
+  if (orbitIn > 0) roll *= 1 - (1 - ORBIT_ROLL_KEEP) * orbitIn;
 
   const blend = paletteBlendAt(b, {
     everyBeats: story ? storyPaletteEvery(settings.paletteEvery) : settings.paletteEvery,
@@ -507,13 +553,20 @@ function renderAt(b: number): void {
   const selectiveColor = PALETTES[blend.from]?.id === 'noir-red';
   view.setColors(blendPalettes(PALETTES[blend.from], PALETTES[blend.to], blend.t));
   view.setMoverZ(moverZ);
-  const followerShown = followerP && followerP.z < pose.position[2] - FOLLOWER_NEAR ? followerP : null;
+  const fwd = orbitForward(pose.yaw);
+  const followerDepth = followerP
+    ? (followerP.x - pose.position[0]) * fwd[0] + (followerP.z - pose.position[2]) * fwd[2]
+    : 0;
+  const followerShown =
+    followerP && followerDepth > lerp(FOLLOWER_NEAR, FOLLOWER_NEAR_ORBIT, orbitIn) ? followerP : null;
   view.setCast({ lead: leadP, follower: followerShown, groundY: def.vertigo.subject[1], beats: setBeats });
 
   // Lens tricks: the punch only runs with the clock, so a paused frame shows the plain framing.
   const punch = !playing ? 1 : story ? storyPunchAt(b, settings.punch) : punchAt(b, settings.punch);
   view.render({ ...pose, frustum: zoomFrustum(pose.frustum, punch) }, {
     roll,
+    yaw: pose.yaw,
+    orbit: orbitIn,
     tiltShift: mini,
     noir: blend.noir,
     // The ghost flares with the clock only, like the punch.
@@ -753,6 +806,8 @@ function syncControls(): void {
   $('modeStory').setAttribute('aria-pressed', String(isStory));
   $<HTMLInputElement>('partner').checked = s.partner;
   $('partnerWrap').classList.toggle('hidden', !isStory);
+  $<HTMLInputElement>('orbit').checked = s.orbit;
+  $('orbitWrap').classList.toggle('hidden', !isStory);
   $('vertigoWrap').classList.toggle('hidden', isSwing);
   $('modeHint').textContent = isStory
     ? 'A 64-beat story in 4 acts: from the wide shot in close on the moving dancer, a shadow catches up for a duet with a zolly roll, then it all fades into the night.'
@@ -784,6 +839,7 @@ function syncControls(): void {
   musicSelect.value = musicChoice;
   $('songWrap').classList.toggle('hidden', musicChoice !== 'file');
   $('trackWrap').classList.toggle('hidden', musicChoice !== 'synth');
+  $('strudelWrap').classList.toggle('hidden', musicChoice !== 'strudel');
   $<HTMLSelectElement>('track').value = s.track;
   $<HTMLSelectElement>('stems').value = s.stems;
   const t = TRACKS[s.track];
@@ -807,7 +863,7 @@ function tap(): void {
   update({ bpm });
   // With a song playing, the tap also marks where the beat falls.
   const pos = music.position();
-  if (music.kind() === 'file' && pos !== null) {
+  if (musicChoice === 'file' && pos !== null) {
     const len = beatLength(settings.bpm);
     const offset = (((pos - settings.syncMs / 1000) % len) + len) % len;
     music.setSongGrid({ bpm: settings.bpm, offset });
@@ -855,7 +911,7 @@ function bindCamera(): void {
 }
 
 function bindMusic(): void {
-  musicSelect.addEventListener('change', () => void chooseMusic(musicSelect.value as MusicKind));
+  musicSelect.addEventListener('change', () => void chooseMusic(musicSelect.value as MusicChoice));
   const trackSel = $<HTMLSelectElement>('track');
   trackSel.replaceChildren(...TRACK_IDS.map((id) => new Option(TRACKS[id].name, id)));
   trackSel.addEventListener('change', () => {
@@ -926,6 +982,9 @@ function bind(): void {
   $('modeStory').addEventListener('click', () => setMotion('story'));
   $<HTMLInputElement>('shots').addEventListener('change', (e) => update({ shots: (e.target as HTMLInputElement).checked }));
   $<HTMLInputElement>('train').addEventListener('change', (e) => update({ train: (e.target as HTMLInputElement).checked }));
+  $<HTMLInputElement>('orbit').addEventListener('change', (e) =>
+    update({ orbit: (e.target as HTMLInputElement).checked }),
+  );
   $<HTMLInputElement>('partner').addEventListener('change', (e) =>
     update({ partner: (e.target as HTMLInputElement).checked }),
   );

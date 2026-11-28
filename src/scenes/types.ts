@@ -97,6 +97,10 @@ export interface SceneDef {
   readonly mover?: Mover;
   /** Optional raised camera, picked per scene in the camera panel. */
   readonly highAngle?: HighAngle;
+  /** Free space round the dancer's route, metres: Story's 360 orbit keeps the camera inside it. */
+  readonly orbitRadius?: number;
+  /** Metres in front of the orbit pivot kept uncut; nearer set pieces are cut away. */
+  readonly orbitClearance?: number;
   /** City signs whose text the user can edit. */
   readonly signs?: readonly SignSpot[];
   /**

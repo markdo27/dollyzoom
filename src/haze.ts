@@ -16,6 +16,8 @@ export const hazeUniforms = {
   hazeAimZ: { value: 0 },
   /** 0..1: bends the ramp from t toward t*t so the near set stays clear (fogResponse in post-curves.ts). */
   hazeClear: { value: 0 },
+  /** 0..1: also hazes what lies in FRONT of the aim plane, for the orbit looking back up the set. */
+  hazeBack: { value: 0 },
 };
 
 export const HAZE_GLSL = /* glsl */ `
@@ -26,8 +28,10 @@ export const HAZE_GLSL = /* glsl */ `
   uniform float hazeAimZ;
   uniform float hazeWeight;
   uniform float hazeClear;
+  uniform float hazeBack;
   float hazeAt(float worldZ) {
-    float t = smoothstep(hazeNear, hazeFar, hazeAimZ - worldZ);
+    float depth = hazeAimZ - worldZ;
+    float t = smoothstep(hazeNear, hazeFar, max(depth, -depth * hazeBack));
     return hazeAmount * hazeWeight * mix(t, t * t, hazeClear);
   }`;
 

@@ -29,6 +29,10 @@ export interface StoryState {
   readonly lag: number;
   /** Lens mix, 0 = flat, 1 = wide: one slow curve over the loop, continuous across acts. */
   readonly mix: number;
+  /** The duet's 360 orbit: 0..1 of a full turn round the pair (0 outside it). */
+  readonly orbit: number;
+  /** 0..1: how far the camera rig has tucked in around the pair for the orbit. */
+  readonly orbitIn: number;
 }
 
 /** Lens mix at each act start (and the loop end): flat open, wide, tight on the dancer, wide duet, flat. */
@@ -36,6 +40,10 @@ const MIX_KEYS = [0, 1, 0.25, 0.9, 0] as const;
 /** The punch is this share of its normal size inside the story. */
 const STORY_PUNCH = 0.6;
 const BAR_BEATS = 4;
+/** The orbit turns over most of the duet act, and the rig tucks in over the beats either side. */
+const ORBIT_FROM = ACT_BEATS * 2;
+const ORBIT_BEATS = 14;
+const ORBIT_TUCK = 2;
 
 /** Act titles, Vietnamese, shown over the picture. */
 export const ACT_TITLES = ['Alone at night', 'Someone follows', 'The duet', 'Into the night'] as const;
@@ -59,7 +67,10 @@ export function storyAt(beats: number): StoryState {
     b < three ? lerp(FAR_LAG, DUET_LAG, ramp(b, two, three)) : lerp(DUET_LAG, FAR_LAG, ramp(b, four, STORY_BEATS));
   const act = Math.min(3, Math.floor(b / ACT_BEATS));
   const mix = lerp(MIX_KEYS[act], MIX_KEYS[act + 1], smooth((b - act * ACT_BEATS) / ACT_BEATS));
-  return { act, close, duet, lag, mix };
+  const orbitEnd = ORBIT_FROM + ORBIT_BEATS;
+  const orbit = b >= ORBIT_FROM && b <= orbitEnd ? smooth((b - ORBIT_FROM) / ORBIT_BEATS) : 0;
+  const orbitIn = ramp(b, ORBIT_FROM - ORBIT_TUCK, ORBIT_FROM) * (1 - ramp(b, orbitEnd, orbitEnd + ORBIT_TUCK));
+  return { act, close, duet, lag, mix, orbit, orbitIn };
 }
 
 /** Palette cycle length inside the story: rounded up to whole acts so a change never lands mid-shot. */

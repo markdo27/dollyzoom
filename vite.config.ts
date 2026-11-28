@@ -19,5 +19,7 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
+    // @kabelsalat/web (pulled in by @strudel/core) only has ESM under "module"; let Vite load it.
+    server: { deps: { inline: [/@strudel\//, /@kabelsalat\//] } },
   },
 });

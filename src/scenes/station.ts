@@ -261,6 +261,7 @@ export const station: SceneDef = {
     [1.1, -5.8],
   ],
   followerLane: -0.25,
+  orbitRadius: 3.5,
   lights: STATION_LIGHTS,
   mover: {
     label: 'A train pulls in and passes',

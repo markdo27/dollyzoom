@@ -200,6 +200,7 @@ export const cybercity: SceneDef = {
     [1.8, -10],
   ],
   followerLane: -0.7,
+  orbitRadius: 5,
   openAir: true,
   lights: CYBER_LIGHTS,
   highAngle: { lift: 3.2, frame: 1.4, vy: 0.86, spread: 0.8 },

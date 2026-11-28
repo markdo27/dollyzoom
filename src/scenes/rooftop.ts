@@ -288,6 +288,7 @@ export const rooftop: SceneDef = {
     [2.2, -11],
   ],
   followerLane: -0.65,
+  orbitRadius: 5,
   openAir: true,
   lights: ROOFTOP_LIGHTS,
   highAngle: { lift: 3.0, frame: 1.38, vy: 0.85, spread: 0.8 },
