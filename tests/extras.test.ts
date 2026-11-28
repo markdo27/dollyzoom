@@ -95,7 +95,7 @@ const fmt = (b: Box): string => b.map((v) => v.toFixed(2)).join(',');
 const overlaps = (a: Box, b: Box): boolean =>
   a[0] < b[1] && b[0] < a[1] && a[2] < b[3] && b[2] < a[3] && a[4] < b[5] && b[4] < a[5];
 
-describe.each(['tube', 'benthanh', 'workshop'] as const)('%s locals', (id) => {
+describe.each(Object.keys(SCENES) as (keyof typeof SCENES)[])('%s locals', (id) => {
   const def: SceneDef = SCENES[id];
   const extras = def.extras ?? [];
   const props = collect(() => def.build()).filter((b) => b[3] > GROUND_TOP);
@@ -122,9 +122,15 @@ describe.each(['tube', 'benthanh', 'workshop'] as const)('%s locals', (id) => {
   });
 
   test('locals keep clear of the mover', () => {
-    const xs = collect(() => def.mover?.build()).flatMap((b) => [b[0], b[1]]);
+    const parts = collect(() => def.mover?.build());
+    const xs = parts.flatMap((b) => [b[0], b[1]]);
     const [lo, hi] = [Math.min(...xs), Math.max(...xs)];
-    for (const b of bodies) expect(b.box[1] < lo - 0.1 || b.box[0] > hi + 0.1, `${b.s.look} at ${b.x}`).toBe(true);
+    // A flying mover (helicopter, patrol car) passes overhead, so only its height range counts.
+    const floor = Math.min(...parts.map((b) => b[2]));
+    for (const b of bodies) {
+      if (b.box[3] < floor - 0.1) continue;
+      expect(b.box[1] < lo - 0.1 || b.box[0] > hi + 0.1, `${b.s.look} at ${b.x}`).toBe(true);
+    }
   });
 
   test('locals do not stand inside the props', () => {

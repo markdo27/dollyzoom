@@ -5,6 +5,7 @@
 // phở cart; a lantern gate; and a rider in a yellow raincoat threading through on a motorbike.
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
+import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { scaleShots } from './shots';
@@ -557,6 +558,19 @@ const MARKET_SIGNS: readonly SignSpot[] = [
   { x: 0, y: 11.2, z: -LEN, w: 8.4, h: 2.2, face: 'front', style: 'marquee', slot: 0 },
 ];
 
+// Cooks behind the counters, regulars on the low stools at the phở tables, a shopper and a tourist.
+const EXTRAS: readonly ExtraSpot[] = [
+  { x: 4.6, z: -8.1, y: WALK_H, yaw: -Math.PI / 2, look: 'banhmi', act: 'vend' },
+  { x: -4.6, z: -24.3, y: WALK_H, yaw: Math.PI / 2, look: 'juice', act: 'vend', seed: 2 },
+  { x: 4.7, z: -30.4, y: WALK_H, yaw: -Math.PI / 2, look: 'ganh', act: 'wait', seed: 1 },
+  { x: -2.5, z: -7.38, yaw: Math.PI, look: 'commuter', act: 'sit', seat: 0.3, seed: 3 },
+  { x: -2.5, z: -23.91, yaw: 0, look: 'shopper', act: 'sit', seat: 0.3, seed: 4 },
+  { x: 2.5, z: -28.58, yaw: Math.PI, look: 'tourist', act: 'sit', seat: 0.3, seed: 6 },
+  { x: -3.0, z: -15.5, yaw: Math.PI / 2, look: 'gent', act: 'wait' },
+  { x: 3.0, z: -16.4, yaw: -Math.PI / 2, look: 'tourist', act: 'photo', seed: 2 },
+  { x: 1.75, z: -12, yaw: Math.PI, look: 'shopper', act: 'walk', to: [1.75, -21], seed: 5 },
+];
+
 export const market: SceneDef = {
   id: 'market',
   name: 'Saigon Night Market',
@@ -577,6 +591,7 @@ export const market: SceneDef = {
     [-0.1, -36],
     [-0.1, -9],
   ],
+  extras: EXTRAS,
   followerLane: -0.42,
   orbitRadius: 3,
   openAir: true,

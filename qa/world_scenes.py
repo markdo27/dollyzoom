@@ -16,7 +16,12 @@ URL = sys.argv[1]
 TAG = sys.argv[2] if len(sys.argv) > 2 else 'world-scenes'
 OUT = Path(__file__).parent / 'out' / TAG
 OUT.mkdir(parents=True, exist_ok=True)
-SCENES = [('tube', False), ('benthanh', True), ('workshop', False)]
+# Third argument picks scenes, e.g. "station,market+" (a trailing + also shoots the high angle).
+SCENES = (
+    [(n.rstrip('+'), n.endswith('+')) for n in sys.argv[3].split(',')]
+    if len(sys.argv) > 3
+    else [('tube', False), ('benthanh', True), ('workshop', False)]
+)
 
 
 def void_rows(f: Path) -> int:

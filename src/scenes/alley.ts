@@ -4,6 +4,7 @@
 // and a classic yellow cab cruising down the wet asphalt.
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
+import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { scaleShots } from './shots';
@@ -239,6 +240,16 @@ const ALLEY_SIGNS: readonly SignSpot[] = [
   { x: 0, y: 8.6, z: -LEN + 2, w: 7.6, h: 2.0, face: 'front', style: 'marquee', slot: 2 },
 ];
 
+// Locals on the kerbs: a busker, a cook on a break, a couple dancing to the music, one walking home.
+const EXTRAS: readonly ExtraSpot[] = [
+  { x: -3.95, z: -20, y: 0.14, yaw: Math.PI / 2, look: 'busker', act: 'busk' },
+  { x: 3.95, z: -14, y: 0.14, yaw: -Math.PI / 2, look: 'gent', act: 'wait' },
+  { x: 3.95, z: -31, y: 0.14, yaw: -Math.PI / 2, look: 'banhmi', act: 'wait', seed: 4 },
+  { x: -3.95, z: -26.6, y: 0.14, yaw: Math.PI, look: 'raver', act: 'groove' },
+  { x: -3.95, z: -27.6, y: 0.14, yaw: 0, look: 'tourist', act: 'groove', seed: 2 },
+  { x: 3.95, z: -33.5, y: 0.14, yaw: Math.PI, look: 'commuter', act: 'walk', to: [3.95, -45], seed: 1 },
+];
+
 export const alley: SceneDef = {
   id: 'alley',
   name: 'New York Alley',
@@ -259,6 +270,7 @@ export const alley: SceneDef = {
     [-0.55, -36],
     [-0.55, -9],
   ],
+  extras: EXTRAS,
   followerLane: -0.42,
   orbitRadius: 2.0,
   openAir: true,

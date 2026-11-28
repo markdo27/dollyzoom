@@ -4,6 +4,7 @@
 // a patrolling hover-spinner gliding down the aerial guideway.
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
+import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
@@ -179,6 +180,17 @@ const CYBER_SIGNS: readonly SignSpot[] = [
   { x: -(DECK_W + 1.8), y: 9, z: -104, w: 7, h: 2.2, face: 'front', style: 'marquee', slot: 1 },
 ];
 
+// Night crowd on the promenade, kept to the rails; the patrol car flies well above them.
+const EXTRAS: readonly ExtraSpot[] = [
+  { x: -4.9, z: -14, yaw: Math.PI / 2, look: 'raver', act: 'groove' },
+  { x: -5.5, z: -24, yaw: Math.PI / 2, look: 'cyber', act: 'wait' },
+  { x: -4.9, z: -30, yaw: Math.PI / 2, look: 'tourist', act: 'photo' },
+  { x: -4.9, z: -8, yaw: Math.PI / 2, look: 'raver', act: 'cheer', seed: 2 },
+  { x: -6.6, z: -9, yaw: Math.PI, look: 'cyber', act: 'walk', to: [-6.6, -16.5], seed: 3 },
+  { x: 6.6, z: -16, yaw: -Math.PI / 2, look: 'reader', act: 'wait' },
+  { x: 6.7, z: -22, yaw: Math.PI, look: 'office', act: 'walk', to: [6.7, -38], seed: 5 },
+];
+
 export const cybercity: SceneDef = {
   id: 'cybercity',
   name: 'Future City',
@@ -199,6 +211,7 @@ export const cybercity: SceneDef = {
     [1.8, -38],
     [1.8, -10],
   ],
+  extras: EXTRAS,
   followerLane: -0.7,
   orbitRadius: 5,
   openAir: true,

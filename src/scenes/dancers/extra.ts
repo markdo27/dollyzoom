@@ -79,6 +79,18 @@ export const EXTRA_LOOKS: Readonly<Record<ExtraLookId, ExtraLook>> = {
     skin: 'tileAlt', hair: 'tile', top: 'signal', bottom: 'trainSkirt', shoe: 'boot', shoeKey: 'signal',
     sole: 'beam', hat: 'elf', hatKey: 'signal', elf: true, prop: 'parcel', propKey: 'accent', scale: 0.72,
   },
+  office: {
+    skin: 'tileAlt', hair: 'door', top: 'wall', bottom: 'door', shoe: 'oxford', shoeKey: 'door',
+    sole: 'beam', hat: 'none', hatKey: 'door', prop: 'cup', propKey: 'pillar', scale: 0.99,
+  },
+  raver: {
+    skin: 'tileAlt', hair: 'tile', top: 'signal', bottom: 'trainSkirt', shoe: 'sneaker', shoeKey: 'wall',
+    sole: 'rail', hat: 'cap', hatKey: 'accent', prop: 'none', propKey: 'door', scale: 0.97,
+  },
+  cyber: {
+    skin: 'tileAlt', hair: 'beam', top: 'accent', bottom: 'rail', shoe: 'boot', shoeKey: 'door',
+    sole: 'beam', hat: 'beanie', hatKey: 'glass', coat: true, prop: 'phone', propKey: 'door', scale: 1.01,
+  },
 };
 
 const BEAT = Math.PI * 2;

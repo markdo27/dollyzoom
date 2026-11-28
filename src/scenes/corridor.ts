@@ -1,6 +1,7 @@
 // An original office corridor: portal frames every 8 m, doors on both sides, ceiling panels and an
 // exit at the far end. Thick walls and slabs fill the flat view so its edges never show the void.
 import { PartBuilder, type BuiltPart } from '../builder';
+import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { scaleShots } from './shots';
@@ -197,6 +198,16 @@ const CORRIDOR_SIGNS: readonly SignSpot[] = [
   { x: 0, y: 2.25, z: -LEN, w: 2.2, h: 0.5, face: 'front', style: 'board', slot: 1 },
 ];
 
+// The loop fills the corridor, so the office crowd keeps to the walls at the front and the far end.
+const EXTRAS: readonly ExtraSpot[] = [
+  { x: -2.2, z: -3.5, yaw: Math.PI / 2, look: 'office', act: 'wait' },
+  { x: 2.2, z: -4.5, yaw: -Math.PI / 2, look: 'office', act: 'wait', seed: 2 },
+  { x: -2.1, z: -34, yaw: Math.PI / 2, look: 'gent', act: 'wait' },
+  { x: 1.9, z: -33, yaw: Math.PI, look: 'office', act: 'walk', to: [1.9, -45], seed: 4 },
+  { x: -2.15, z: -39.6, yaw: Math.PI, look: 'reader', act: 'wait', seed: 1 },
+  { x: -2.15, z: -40.5, yaw: 0, look: 'commuter', act: 'wait', seed: 5 },
+];
+
 export const corridor: SceneDef = {
   id: 'corridor',
   name: 'Corridor',
@@ -218,6 +229,7 @@ export const corridor: SceneDef = {
     [-1.15, -30],
     [-1.15, -8],
   ],
+  extras: EXTRAS,
   followerLane: -0.45,
   orbitRadius: 2.2,
   orbitClearance: 1.2,

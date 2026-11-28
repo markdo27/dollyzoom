@@ -3,6 +3,7 @@
 // patrolling searchlight helicopter gliding down the skyscraper canyon.
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
+import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
@@ -267,6 +268,16 @@ const ROOFTOP_SIGNS: readonly SignSpot[] = [
   { x: 0, y: 26, z: -150, w: 22, h: 5, face: 'front', style: 'marquee', slot: 1 },
 ];
 
+// A rooftop party along the parapets; the helicopter passes far overhead.
+const EXTRAS: readonly ExtraSpot[] = [
+  { x: -4.0, z: -9.5, yaw: Math.PI / 2, look: 'raver', act: 'groove' },
+  { x: -4.3, z: -24, yaw: Math.PI / 2, look: 'raver', act: 'groove', seed: 3 },
+  { x: -3.9, z: -32, yaw: Math.PI / 2, look: 'tourist', act: 'photo' },
+  { x: -6.5, z: -3, yaw: Math.PI / 2, look: 'gent', act: 'wait' },
+  { x: 7.4, z: -10, yaw: -Math.PI / 2, look: 'cyber', act: 'wait' },
+  { x: 7.4, z: -35, yaw: -Math.PI / 2, look: 'raver', act: 'cheer', seed: 2 },
+];
+
 export const rooftop: SceneDef = {
   id: 'rooftop',
   name: 'Rainy Night Rooftop',
@@ -287,6 +298,7 @@ export const rooftop: SceneDef = {
     [2.2, -29],
     [2.2, -11],
   ],
+  extras: EXTRAS,
   followerLane: -0.65,
   orbitRadius: 5,
   openAir: true,

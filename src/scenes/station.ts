@@ -2,6 +2,7 @@
 // a track on the right and a train waiting down the tunnel. Units are metres; the station runs
 // from z = 0 (nearest the camera) to z = -LENGTH.
 import { PartBuilder, type BuiltPart } from '../builder';
+import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
@@ -240,6 +241,17 @@ const STATION_SIGNS: readonly SignSpot[] = [
   { x: -4.4, y: 1.9, z: -36, w: 2.0, h: 1.4, face: 'right', style: 'board', slot: 3 },
 ];
 
+// On the platform: two on the benches, a queue and a busker along the back wall, all off the edge side.
+const EXTRAS: readonly ExtraSpot[] = [
+  { x: -3.55, z: -10.8, yaw: Math.PI / 2, look: 'reader', act: 'sit', seat: 0.5 },
+  { x: -3.55, z: -22.3, yaw: Math.PI / 2, look: 'commuter', act: 'sit', seat: 0.5, seed: 3 },
+  { x: -2.9, z: -16, yaw: Math.PI / 2, look: 'commuter', act: 'wait', seed: 1 },
+  { x: -3.0, z: -27, yaw: Math.PI / 2, look: 'gent', act: 'wait' },
+  { x: -5.5, z: -14, yaw: Math.PI / 2, look: 'busker', act: 'busk' },
+  { x: -5.0, z: -20, yaw: Math.PI, look: 'shopper', act: 'walk', to: [-5.0, -31], seed: 2 },
+  { x: -6.2, z: -9.5, yaw: Math.PI / 2, look: 'tourist', act: 'photo' },
+];
+
 export const station: SceneDef = {
   id: 'station',
   name: 'Subway Station',
@@ -260,6 +272,7 @@ export const station: SceneDef = {
     [1.1, -37.5],
     [1.1, -5.8],
   ],
+  extras: EXTRAS,
   followerLane: -0.25,
   orbitRadius: 3.5,
   lights: STATION_LIGHTS,

@@ -2,6 +2,7 @@
 // street lamps strung with overhead wires, a crosswalk, and a bus that pulls up to the stop.
 import { PartBuilder, type BuiltPart } from '../builder';
 import type { PaletteKey } from '../palette';
+import type { ExtraSpot } from '../extras';
 import type { LightBeam, SceneDef, SignSpot } from './types';
 import { hash } from './hash';
 import { REFERENCE_SHOTS } from './shots';
@@ -254,6 +255,17 @@ const STREET_SIGNS: readonly SignSpot[] = [
   { x: 0, y: 9.4, z: -LEN, w: 10, h: 2.6, face: 'front', style: 'marquee', slot: 0 },
 ];
 
+// Sidewalk life: a queue at the bus stop, a reader on the shelter bench, a bánh mì cart in a gap between the parked bikes, a busker.
+const EXTRAS: readonly ExtraSpot[] = [
+  { x: 4.95, z: -30.8, y: 0.15, yaw: -Math.PI / 2, look: 'commuter', act: 'wait' },
+  { x: 5.2, z: -29.6, y: 0.15, yaw: -Math.PI / 2, look: 'gent', act: 'wait', seed: 2 },
+  { x: 6.45, z: -35.2, y: 0.15, yaw: -Math.PI / 2, look: 'reader', act: 'sit', seat: 0.6, seed: 1 },
+  { x: 5.0, z: -14, y: 0.15, yaw: -Math.PI / 2, look: 'tourist', act: 'photo' },
+  { x: -6.2, z: -33.85, y: 0.15, yaw: Math.PI / 2, look: 'banhmi', act: 'vend' },
+  { x: -5.4, z: -33.3, y: 0.15, yaw: -Math.PI / 2, look: 'shopper', act: 'wait', seed: 3 },
+  { x: 7.45, z: -24.5, y: 0.15, yaw: -Math.PI / 2, look: 'busker', act: 'busk' },
+];
+
 export const street: SceneDef = {
   id: 'street',
   name: 'Night Street',
@@ -274,6 +286,7 @@ export const street: SceneDef = {
     [-0.2, -36],
     [-0.2, -10],
   ],
+  extras: EXTRAS,
   followerLane: -0.55,
   orbitRadius: 3.5,
   orbitClearance: 2.2,

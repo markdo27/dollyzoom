@@ -22,7 +22,10 @@ export type ExtraLookId =
   | 'tourist'
   | 'ganh'
   | 'elfGreen'
-  | 'elfRed';
+  | 'elfRed'
+  | 'office'
+  | 'raver'
+  | 'cyber';
 
 export interface ExtraSpot {
   readonly x: number;
