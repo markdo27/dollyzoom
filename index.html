@@ -33,11 +33,6 @@
             <h1>Dolly Swing</h1>
             <span class="brand-sub">Flat to deep, on the beat</span>
           </div>
-          <p class="keys" aria-label="Shortcuts">
-            <span><kbd>Space</kbd> play, pause</span>
-            <span><kbd>T</kbd> tap tempo</span>
-            <span>Drag the picture to move the camera</span>
-          </p>
         </header>
 
         <div class="screen">
@@ -57,6 +52,11 @@
           </div>
         </div>
 
+        <div id="song" class="songbar hidden" role="group" aria-label="Song position">
+          <span class="songbar-label" aria-live="off"></span>
+          <div class="songbar-track"><span class="songbar-head" aria-hidden="true"></span></div>
+        </div>
+
         <div class="transport" role="group" aria-label="Playback">
           <div class="t-group">
             <button id="play" class="icon-btn play" type="button" data-state="paused" aria-label="Play" title="Play, pause (Space)">
@@ -72,6 +72,21 @@
             <button id="tap" type="button" class="chip" title="Tap in time with the music to set the tempo (T)">Tap</button>
           </div>
           <p id="status" class="status" role="status">Ready</p>
+          <button id="helpBtn" class="icon-btn help-btn" type="button" popovertarget="help" aria-label="How it works" title="How it works">?</button>
+        </div>
+
+        <div id="help" class="help" popover role="dialog" aria-labelledby="helpTitle">
+          <h2 id="helpTitle">Dolly Swing</h2>
+          <p>A dolly zoom that swings with the music: the camera rolls in while the lens widens, so the set
+            goes from flat to deep and back on the beat.</p>
+          <ul>
+            <li>Press play with sound. The camera moves with the song.</li>
+            <li>Drag the picture to move the camera; the tabs change the set, the look, the music and the moves.</li>
+            <li>Click or tap a part of the strip under the picture to jump to that part of the song.</li>
+            <li>Record a clip from the Export tab.</li>
+          </ul>
+          <p class="help-keys"><span><kbd>Space</kbd> play, pause</span><span><kbd>T</kbd> tap tempo</span><span><kbd>Esc</kbd> close</span></p>
+          <p class="help-foot">Free software under AGPL-3.0. <a id="helpSource" target="_blank" rel="noopener">Source code</a></p>
         </div>
       </section>
 

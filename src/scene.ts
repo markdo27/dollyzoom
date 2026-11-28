@@ -14,6 +14,7 @@ import { hazeUniforms } from './haze';
 import { createAtmosphere, type Atmosphere } from './atmosphere';
 import { createStageLights, type StageLights } from './lighting';
 import { buildExtra, type ExtraRig } from './scenes/extra-rig';
+import { createSky } from './sky';
 
 export interface CastFrame {
   readonly lead: Performer | null;
@@ -110,6 +111,9 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000);
   const background = new THREE.Color();
   scene.background = background;
+  const sky = createSky();
+  const skyFloor = new THREE.Color();
+  scene.add(sky.mesh);
   let parts: BuiltPart[] = [];
   let mover: BuiltPart | null = null;
   let moverLength = 0;
@@ -152,6 +156,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     hazeDark.setHex(c.colors.dark, THREE.SRGBColorSpace);
     hazeAir.setHex(c.colors.floor, THREE.SRGBColorSpace).lerp(hazeDark, 1 - CINE_AIR_LIFT);
     hazeUniforms.hazeColor.value.copy(hazeDark);
+    sky.setColors(hazeDark, skyFloor.setHex(c.colors.floor, THREE.SRGBColorSpace));
     signage?.setColors(c);
     stage?.setColors(c);
   };
@@ -313,6 +318,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     },
     dispose() {
       clear();
+      sky.dispose();
       post.dispose();
       renderer.dispose();
     },

@@ -4,6 +4,8 @@ import { DEFAULTS, OUTPUTS, VERTIGO_FOV, type Aspect } from './config';
 import { PALETTES, blendPalettes, isFilm, paletteBlendAt } from './palette';
 import { createSceneView } from './scene';
 import { SCENES, SCENE_IDS, type SceneDef, type SceneId } from './scenes';
+import { createSongBar } from './song-bar';
+import { SOURCE_URL } from './ui/strudel-panel';
 import { beatLength, bpmFromTaps, stepBeats, swingAt, trainZAt, vertigoAt, MAX_BPM, MIN_BPM, STOP_MOTION_FPS } from './timeline';
 import { loadSettings, sanitize, saveSettings, type Motion, type Settings } from './settings';
 import { downloadBlob, startRecording, type Recording } from './recorder';
@@ -55,6 +57,8 @@ const manual = $<HTMLInputElement>('manual');
 const musicSelect = $<HTMLSelectElement>('music');
 const musicFile = $<HTMLInputElement>('musicFile');
 const synthSectionEl = $('synthSection');
+const songBar = createSongBar($('song'), (b) => seekTo(b));
+$<HTMLAnchorElement>('helpSource').href = SOURCE_URL;
 const screenEl = viewport.parentElement ?? stage;
 
 const ROMAN = ['I / IV', 'II / IV', 'III / IV', 'IV / IV'] as const;
@@ -703,7 +707,10 @@ function renderAt(clockBeats: number): void {
   // Update the built-in track structure indicator when synth is selected.
   if (musicChoice === 'synth') {
     const at = trackSectionAt(settings.track, clockBeats);
-    const text = `Section ${at.index + 1}/${TRACKS[settings.track].sections.length}: ${at.section.name} (bar ${at.bar}/${at.bars})`;
+    const song = TRACKS[settings.track];
+    songBar.show(settings.track, song.sections, song.beats);
+    songBar.update(clockBeats, at.index, `${at.section.name} · bar ${at.bar}/${at.bars}`);
+    const text = `Section ${at.index + 1}/${song.sections.length}: ${at.section.name} (bar ${at.bar}/${at.bars})`;
     if (text !== lastSection) {
       lastSection = text;
       synthSectionEl.textContent = text;
@@ -711,6 +718,7 @@ function renderAt(clockBeats: number): void {
   } else if (lastSection !== '') {
     lastSection = '';
     synthSectionEl.textContent = '';
+    songBar.hide();
   }
 
   const wholeBeat = Math.floor(Math.max(0, b));
@@ -828,11 +836,16 @@ function setPlaying(next: boolean, withMusic = true): void {
   syncControls();
 }
 
-function restart(): void {
-  beats = 0;
+/** Moves the picture (and the music, if it is playing) to beat `b`. */
+function seekTo(b: number): void {
+  beats = b;
   lastBeat = -1;
   lastAct = -1;
-  if (playing && music.isPlaying()) void music.play(secondsFor(0));
+  if (playing && music.isPlaying()) void music.play(secondsFor(b));
+}
+
+function restart(): void {
+  seekTo(0);
 }
 
 const metres = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(1)} m`;
@@ -1195,7 +1208,7 @@ function bind(): void {
     if (game.handleKey(e)) return;
     const target = e.target as HTMLElement;
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || recording) return;
-    if (target.closest('button, select, input, textarea')) return;
+    if (target.closest('button, select, input, textarea, a, [popover]')) return;
     if (e.code === 'Space') {
       e.preventDefault();
       setPlaying(!playing);
