@@ -163,11 +163,9 @@ describe('Berlin techno style', () => {
     expect(DANCE_STYLE_IDS).toContain('techno');
   });
 
-  test('dances on the spot: least ground of any stepped style', () => {
-    // The mocap medleys stand still on the route and move about their spot instead.
-    for (const other of DANCE_STYLE_IDS.filter((s) => s !== 'techno' && !s.startsWith('mocap-'))) {
-      expect(routineTravel('techno')).toBeLessThan(routineTravel(other));
-    }
+  test('holds a spot on the floor instead of walking along the route', () => {
+    expect(routineTravel('techno')).toBe(0);
+    expect(travelAt(100, true, 'techno')).toBe(0);
   });
 
   test('knees sink hardest just after the kick, not between kicks', () => {
@@ -176,12 +174,8 @@ describe('Berlin techno style', () => {
     }
   });
 
-  test('the stomp move hits twice per beat (on the kick and the off-beat)', () => {
-    const onKick = at(3, 2, 0.1).drop;
-    const offBeat = at(3, 2, 0.6).drop;
-    const between = at(3, 2, 0.3).drop;
-    expect(Math.abs(onKick - offBeat)).toBeLessThan(0.01);
-    expect(onKick).toBeGreaterThan(between + 0.03);
+  test('keeps kick compression through the final phrase instead of switching to double-time hopping', () => {
+    expect(at(3, 2, 0.1).drop).toBeGreaterThan(at(3, 2, 0.6).drop + 0.05);
   });
 
   test('stays grounded and never spins', () => {
@@ -222,7 +216,7 @@ describe('Rat Shuffle style', () => {
     }
   });
 
-  test('travels more than techno but less than upbeat', () => {
+  test('travels more than the stationary warehouse dancer but less than upbeat', () => {
     expect(routineTravel('rat')).toBeGreaterThan(routineTravel('techno'));
     expect(routineTravel('rat')).toBeLessThan(routineTravel('upbeat'));
   });

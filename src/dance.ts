@@ -1,16 +1,15 @@
-// Beat-locked dance routines for the travelling figure: six distinct 32-beat styles (each four
-// 8-beat moves) ranging from understated Noir Groove and Lo-fi Walk to Hip-hop Pop-lock, the
-// original Upbeat Hop, a 90s Berlin warehouse techno stomp and the Rat Shuffle (src/dance-rat.ts),
-// plus four medleys of motion-captured clips (src/mocap.ts) that dance on the spot.
+// Beat-locked dance routines: travelling grooves, four grounded rave styles with independent
+// footwork (dance-techno.ts), Rat Shuffle and four captured medleys (mocap.ts).
 // Pure numbers only; src/performer.ts places the figure and its feet, and src/scenes/person.ts
 // turns the result into joint rotations.
 import { STEP, hit, lerp, smooth, snap } from './dance-math';
 import { RAT_MOVES, RAT_PACE, RAT_PULSE } from './dance-rat';
 import type { MocapStyle } from './mocap';
+import { isRaveStyle, ravePoseAt, type RaveStyle } from './dance-techno';
 
 export { STEP } from './dance-math';
 
-export type DanceStyle = 'cool' | 'chill' | 'street' | 'upbeat' | 'techno' | 'rat' | MocapStyle;
+export type DanceStyle = 'cool' | 'chill' | 'street' | 'upbeat' | 'rat' | RaveStyle | MocapStyle;
 
 export interface DanceStyleInfo {
   readonly id: DanceStyle;
@@ -23,6 +22,9 @@ export const DANCE_STYLES: readonly DanceStyleInfo[] = [
   { id: 'street', name: 'Hip-hop / Pop-lock' },
   { id: 'upbeat', name: 'Upbeat (Bounce)' },
   { id: 'techno', name: 'Berlin Techno (old school)' },
+  { id: 'acid-jack', name: 'Acid Jack (body groove)' },
+  { id: 'rave-shuffle', name: 'Rave Shuffle (Running Man / T-step)' },
+  { id: 'hakken', name: 'Hakken (gabber footwork)' },
   { id: 'rat', name: 'Rat Shuffle (6 a.m. rave)' },
   { id: 'mocap-hiphop', name: 'Hip-hop Medley (mocap)' },
   { id: 'mocap-club', name: 'Club Night (mocap)' },
@@ -52,6 +54,8 @@ export interface DancePose {
   readonly lean: number;
   /** Torso turn, radians. */
   readonly twist: number;
+  /** Forward chest hinge, radians; independent from the head nod. */
+  readonly pitch?: number;
   /** Head nod forward, radians. */
   readonly nod: number;
   /** Length of the step the feet take each beat, metres; 0 keeps both feet together (the hop). */
@@ -447,7 +451,7 @@ function doubleStomp(beat: number, phase: number): DancePose {
   };
 }
 
-const STYLES: Readonly<Record<Exclude<DanceStyle, MocapStyle>, StyleSpec>> = {
+const STYLES: Readonly<Record<Exclude<DanceStyle, MocapStyle | RaveStyle>, StyleSpec>> = {
   cool: {
     moves: [noirStrut, hatPoise, noirGlide, noirTurn],
     pace: COOL_PACE,
@@ -474,13 +478,6 @@ const STYLES: Readonly<Record<Exclude<DanceStyle, MocapStyle>, StyleSpec>> = {
     pace: UPBEAT_PACE,
     pulse: [0.5, 0.5, 0.5, 1],
     spinQuarters: 4,
-    faceAudience: true,
-  },
-  techno: {
-    moves: [berlinStomp, punchChop, fistPump, doubleStomp],
-    pace: TECHNO_PACE,
-    pulse: [0.7, 0.7, 0.5, 0.8],
-    spinQuarters: 0,
     faceAudience: true,
   },
   rat: {
@@ -510,7 +507,15 @@ const MOCAP_STYLES: Readonly<Record<MocapStyle, StyleSpec>> = {
   'mocap-party': mocapSpec([bounceClap, pump, sway, bounceClap]),
 };
 
-const ALL_STYLES: Readonly<Record<DanceStyle, StyleSpec>> = { ...STYLES, ...MOCAP_STYLES };
+const raveSpec = (style: RaveStyle): StyleSpec => {
+  const move: MoveFn = (beat, phase) => ravePoseAt(beat + phase, style);
+  return mocapSpec([move, move, move, move]);
+};
+const ALL_STYLES: Readonly<Record<DanceStyle, StyleSpec>> = {
+  ...STYLES, ...MOCAP_STYLES,
+  techno: raveSpec('techno'), 'acid-jack': raveSpec('acid-jack'),
+  'rave-shuffle': raveSpec('rave-shuffle'), hakken: raveSpec('hakken'),
+};
 
 const specOf = (style: DanceStyle): StyleSpec => ALL_STYLES[style] ?? STYLES.cool;
 
@@ -548,6 +553,7 @@ export const IDLE_POSE: DancePose = {
 /** Dance pose at a beat position (beats may be fractional; negative counts as 0). */
 export function danceAt(beats: number, style: DanceStyle = 'upbeat'): DancePose {
   if (!Number.isFinite(beats)) return IDLE_POSE;
+  if (isRaveStyle(style)) return ravePoseAt(Math.max(0, beats), style);
   const { moves } = specOf(style);
   const b = ((Math.max(0, beats) % ROUTINE_BEATS) + ROUTINE_BEATS) % ROUTINE_BEATS;
   const beat = Math.floor(b);

@@ -4,6 +4,7 @@
 import { danceAt, faceAnchorAt, faceAt, stepAt, travelAt, turnAt, type DancePose, type DanceStyle } from './dance';
 import { isMocapStyle, mocapAt, MOCAP_PELVIS_POS } from './mocap';
 import { laneOffset, lerpAngle, routePoint, type Route } from './route';
+import { isRaveStyle, raveFootAt } from './dance-techno';
 
 /** Half the distance between the hip joints, metres. */
 export const HIP_HALF = 0.115;
@@ -23,6 +24,8 @@ export interface FootTarget {
   readonly out: number;
   /** Above the ground. */
   readonly lift: number;
+  /** Local heel/toe pivot for authored footwork, radians. */
+  readonly yaw?: number;
 }
 
 export interface Performer {
@@ -43,7 +46,7 @@ export interface Performer {
  */
 function facing(b: number, route: Route, heading: number, style: DanceStyle): number {
   // Captured medleys dance on the spot to the audience, turning only as the clip turns.
-  if (isMocapStyle(style)) return lerpAngle(heading, 0, 1);
+  if (isMocapStyle(style) || isRaveStyle(style)) return lerpAngle(heading, 0, 1);
   const along = heading + turnAt(b, style);
   const face = faceAt(b, style);
   if (face <= 0) return along;
@@ -62,6 +65,9 @@ export function performerAt(beats: number, route: Route, lane = 0, style: DanceS
   const at = routePoint(route, travelAt(b, true, style));
   const spot = laneOffset(at, lane);
   const yaw = facing(b, route, at.heading, style);
+  if (isRaveStyle(style)) {
+    return { x: spot.x, z: spot.z, yaw, pose, left: raveFootAt(b, style, 1), right: raveFootAt(b, style, -1) };
+  }
   const u = stepAt(b, style);
   const half = pose.stride / 2;
   const leftPlanted = Math.floor(b) % 2 === 0;

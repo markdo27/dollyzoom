@@ -187,12 +187,17 @@ export function poseSkeleton(sk: Skeleton, p: Performer, groundY: number): Stanc
   const sScale = Math.max(0.65, 1 - p.pose.hop * 1.6);
   sk.shadow.scale.set(sScale, 1, sScale);
   sk.pelvis.position.set(p.pose.sway, ANKLE_Y + stance.hipHeight, 0);
-  sk.torso.rotation.set(0, p.pose.twist, p.pose.lean);
+  // A captured clip may have rotated the pelvis. Clear it when returning to authored motion.
+  sk.pelvis.rotation.set(0, 0, 0);
+  sk.torso.rotation.set(p.pose.pitch ?? 0, p.pose.twist, p.pose.lean);
   sk.neck.rotation.set(p.pose.nod, 0, 0);
   const [left, right] = sk.limbs;
   poseLeg(left, stance.left);
+  // Pivot after the X/Z ground correction, about the sole's now-upright local Y axis.
+  if (p.left.yaw) left.ankle.rotateY(p.left.yaw);
   poseArm(left, p.pose.left);
   poseLeg(right, stance.right);
+  if (p.right.yaw) right.ankle.rotateY(p.right.yaw);
   poseArm(right, p.pose.right);
   return stance;
 }

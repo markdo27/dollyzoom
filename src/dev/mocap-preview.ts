@@ -2,10 +2,12 @@
 // camera per column. Served by `npm run dev` at /qa/mocap_preview.html.
 // Query: only=<dancer> palette=<id> bpm=<song tempo, default 100> anim=1 (otherwise call
 // window.setBeat(b) to pose every cell at song beat b, as qa/mocap.py does).
+// styles=rave shows the four authored techno/rave styles without loading captured clips.
 import * as THREE from 'three';
 import { PartBuilder, type BuiltPart } from '../builder';
-import { DANCE_STYLES } from '../dance';
-import { loadMocap, mocapReady, MOCAP_STYLE_IDS, setMocapBpm, type MocapStyle } from '../mocap';
+import { DANCE_STYLES, type DanceStyle } from '../dance';
+import { RAVE_STYLE_IDS } from '../dance-techno';
+import { isMocapStyle, loadMocap, mocapReady, MOCAP_STYLE_IDS, setMocapBpm } from '../mocap';
 import { PALETTES, blendPalettes } from '../palette';
 import { performerAt } from '../performer';
 import type { Route } from '../route';
@@ -17,6 +19,7 @@ const only = q.get('only');
 const variant = isDancerId(only) ? only : DEFAULT_DANCER;
 const bpm = Number(q.get('bpm') ?? '100') || 100;
 const animate = q.get('anim') === '1';
+const styles = q.get('styles') === 'rave' ? RAVE_STYLE_IDS : MOCAP_STYLE_IDS;
 setMocapBpm(bpm);
 
 /** Walks toward +z, so the audience facing is the route's own facing. */
@@ -39,11 +42,11 @@ const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 200);
 const stage = new PartBuilder();
 const parts: BuiltPart[] = [];
 interface Cell {
-  readonly style: MocapStyle;
+  readonly style: DanceStyle;
   readonly rig: PersonRig;
   readonly x: number;
 }
-const cells: Cell[] = MOCAP_STYLE_IDS.map((style, i) => {
+const cells: Cell[] = styles.map((style, i) => {
   const x = i * SPACING;
   stage.box('floor', [x - 4, x + 4, -0.05, 0, -4, 4]);
   for (let k = -3; k <= 3; k++) stage.box('tile', [x - 4, x + 4, 0, 0.012, k - 0.03, k + 0.03], false);
@@ -51,7 +54,7 @@ const cells: Cell[] = MOCAP_STYLE_IDS.map((style, i) => {
   const rig = buildPerson('lead', variant);
   scene.add(rig.root);
   parts.push(...rig.parts);
-  loadMocap(style);
+  if (isMocapStyle(style)) loadMocap(style);
   return { style, rig, x };
 });
 const built = stage.build();
@@ -107,7 +110,7 @@ function layoutLabels(): void {
   });
 }
 
-const ready = (): boolean => MOCAP_STYLE_IDS.every(mocapReady);
+const ready = (): boolean => styles.every((style) => !isMocapStyle(style) || mocapReady(style));
 const waitReady = (): Promise<void> =>
   new Promise((resolve) => {
     const poll = (): void => (ready() ? resolve() : void setTimeout(poll, 50));
