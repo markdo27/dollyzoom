@@ -1,7 +1,7 @@
-// The Rat's head: a tapering snout with a pink nose and buck teeth, bead eyes with a bright glint,
-// big round ears with pink insides, twitching whiskers and a small bucket hat. Built on its own
-// joint, pitched forward off the neck so the rat reads hunched; the head sniffs, the ears flick on
-// alternate beats and the whiskers flutter.
+// The Rat's head: a long tapering snout with a nose tip and buck teeth, wraparound shutter shades
+// with a glint, big round ears, twitching whiskers and a low bucket hat. Built on its own joint, set
+// forward and down off the neck so it juts out in front of the hunch; the head sniffs, the ears
+// flick on alternate beats and the whiskers flutter.
 import type * as THREE from 'three';
 import type { PartBuilder } from '../../builder';
 import type { PaletteKey } from '../../palette';
@@ -17,16 +17,19 @@ export interface HeadKeys {
   readonly glint: PaletteKey;
   readonly hat: PaletteKey;
   readonly hatBand: PaletteKey;
+  readonly shades: PaletteKey;
 }
 
-/** Forward tilt of the head off the neck: the hunch. */
-const HEAD_PITCH = 0.24;
+/** Forward tilt of the head off the neck: a little, the hunch does the rest. */
+const HEAD_PITCH = 0.12;
+/** Where the head sits on the neck: pushed forward and down, so it juts out low in front of the hump. */
+const HEAD_AT: readonly [number, number, number] = [0, -0.03, 0.1];
 /** The whole head is drawn a size up: a big head and long snout are what read as rat at a distance. */
 const HEAD_SCALE = 1.4;
 /** The ears lean out from the skull at rest. */
-const EAR_SPLAY = 0.42;
-const EAR_X = 0.088;
-const EAR_Y = 0.15;
+const EAR_SPLAY = 0.5;
+const EAR_X = 0.085;
+const EAR_Y = 0.16;
 const SNIFF_RATE = 2;
 const SNIFF = 0.045;
 const WHISKER_RATE = 4;
@@ -42,38 +45,41 @@ function flickAt(u: number): number {
 }
 
 function skullAndSnout(p: PartBuilder, k: HeadKeys): void {
-  p.box(k.fur, [-0.1, 0.1, 0.02, 0.19, -0.1, 0.06]);
-  p.box(k.fur, [-0.084, 0.084, 0.025, 0.155, 0.06, 0.14]);
-  p.box(k.fur, [-0.058, 0.058, 0.03, 0.115, 0.14, 0.205]);
-  p.box(k.fur, [-0.036, 0.036, 0.04, 0.095, 0.205, 0.265]);
-  p.box(k.fur, [-0.026, 0.026, 0.05, 0.088, 0.265, 0.29]);
-  p.box(k.pink, [-0.024, 0.024, 0.06, 0.09, 0.29, 0.31]);
-  // Pale chin and throat under the snout, two buck teeth peeking below the tip.
-  p.box(k.belly, [-0.05, 0.05, 0.0, 0.035, 0.04, 0.25]);
-  for (const s of [1, -1]) p.box(k.teeth, [s * 0.002, s * 0.014, 0.0, 0.045, 0.245, 0.255], false);
-  // Darker cap of fur over the crown and down the back of the head.
-  p.box(k.furDark, [-0.09, 0.09, 0.15, 0.2, -0.105, 0.03], false);
+  p.box(k.fur, [-0.1, 0.1, 0.03, 0.18, -0.11, 0.05]);
+  p.box(k.fur, [-0.085, 0.085, 0.02, 0.195, -0.095, 0.035]);
+  p.box(k.fur, [-0.08, 0.08, 0.03, 0.15, 0.05, 0.14]);
+  p.box(k.fur, [-0.055, 0.055, 0.035, 0.12, 0.14, 0.22]);
+  p.box(k.fur, [-0.036, 0.036, 0.045, 0.1, 0.22, 0.29]);
+  p.box(k.fur, [-0.024, 0.024, 0.052, 0.09, 0.29, 0.33]);
+  p.box(k.pink, [-0.02, 0.02, 0.06, 0.092, 0.33, 0.35]);
+  // Pale chin under the snout, two buck teeth peeking below the tip.
+  p.box(k.belly, [-0.045, 0.045, 0.0, 0.04, 0.05, 0.28]);
+  for (const s of [1, -1]) p.box(k.teeth, [s * 0.002, s * 0.013, -0.004, 0.04, 0.27, 0.28], false);
+  // A darker cap of fur over the crown and down the back of the head.
+  p.box(k.furDark, [-0.09, 0.09, 0.15, 0.2, -0.115, 0.0], false);
 }
 
-function eyes(p: PartBuilder, k: HeadKeys): void {
-  for (const s of [1, -1]) {
-    p.box(k.eye, [s * 0.052, s * 0.09, 0.115, 0.152, 0.1, 0.136]);
-    p.box(k.glint, [s * 0.07, s * 0.084, 0.137, 0.149, 0.128, 0.138], false);
-  }
+/** Wraparound shutter shades: dark lenses round the front of the skull, a glowing top bar, a glint. */
+function shades(p: PartBuilder, k: HeadKeys): void {
+  p.box(k.shades, [-0.098, 0.098, 0.11, 0.152, 0.1, 0.13]);
+  for (const s of [1, -1]) p.box(k.shades, [s * 0.085, s * 0.104, 0.112, 0.15, 0.0, 0.12]);
+  p.box(k.hatBand, [-0.1, 0.1, 0.148, 0.158, 0.098, 0.132], false);
+  p.box(k.glint, [0.04, 0.07, 0.136, 0.144, 0.13, 0.133], false);
 }
 
 function bucketHat(p: PartBuilder, k: HeadKeys): void {
-  p.box(k.hat, [-0.096, 0.096, 0.185, 0.205, -0.115, 0.09]);
-  p.box(k.hat, [-0.075, 0.075, 0.205, 0.275, -0.09, 0.065]);
-  p.box(k.hatBand, [-0.077, 0.077, 0.205, 0.222, -0.092, 0.067], false);
+  // Brim drooping low over the shades, a short crown, one glowing band.
+  p.box(k.hat, [-0.115, 0.115, 0.168, 0.186, -0.135, 0.15]);
+  p.box(k.hat, [-0.085, 0.085, 0.186, 0.255, -0.1, 0.075]);
+  p.box(k.hatBand, [-0.087, 0.087, 0.186, 0.2, -0.102, 0.077], false);
 }
 
 function ear(p: PartBuilder, k: HeadKeys): void {
-  // Two crossed plates make a round ear; the pink inside faces forward. The darker rim keeps the
-  // round silhouette against bright sky and bloom.
-  p.box(k.furDark, [-0.078, 0.078, 0.025, 0.145, -0.012, 0.012]);
-  p.box(k.furDark, [-0.055, 0.055, 0.0, 0.17, -0.012, 0.012]);
-  p.box(k.pink, [-0.055, 0.055, 0.035, 0.14, 0.012, 0.018], false);
+  // Two crossed plates read as one round ear in toon shading; the inside faces forward with a small
+  // pink centre. The darker rim keeps the round silhouette against bright sky and bloom.
+  p.box(k.furDark, [-0.085, 0.085, 0.035, 0.145, -0.01, 0.01]);
+  p.box(k.furDark, [-0.06, 0.06, 0.01, 0.17, -0.01, 0.01]);
+  p.box(k.pink, [-0.04, 0.04, 0.05, 0.13, 0.01, 0.014], false);
 }
 
 function whiskers(p: PartBuilder, k: HeadKeys): void {
@@ -87,15 +93,15 @@ function whiskers(p: PartBuilder, k: HeadKeys): void {
 /** Builds the head on `neck` and returns its secondary-motion update (allocation free). */
 export function buildRatHead(neck: THREE.Object3D, hang: Hang, k: HeadKeys): (m: Motion) => void {
   hang(neck, (p) => {
-    p.box(k.fur, [-0.075, 0.075, -0.06, 0.07, -0.08, 0.065]);
+    p.box(k.fur, [-0.075, 0.075, -0.08, 0.06, -0.08, 0.13]);
     p.box(k.furDark, [-0.06, 0.06, -0.04, 0.08, -0.1, -0.07], false);
   });
-  const head = joint(neck, 'ratHead', 0, 0.04, 0.035);
+  const head = joint(neck, 'ratHead', ...HEAD_AT);
   head.rotation.order = 'YXZ';
   head.scale.setScalar(HEAD_SCALE);
   hang(head, (p) => {
     skullAndSnout(p, k);
-    eyes(p, k);
+    shades(p, k);
     bucketHat(p, k);
   });
   const ears = [1, -1].map((s) => {
@@ -103,7 +109,7 @@ export function buildRatHead(neck: THREE.Object3D, hang: Hang, k: HeadKeys): (m:
     hang(e, (p) => ear(p, k));
     return e;
   });
-  const whisk = joint(head, 'whiskers', 0, 0.075, 0.25);
+  const whisk = joint(head, 'whiskers', 0, 0.075, 0.29);
   hang(whisk, (p) => whiskers(p, k));
 
   return ({ p, beats, speed }) => {

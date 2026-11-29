@@ -1,8 +1,9 @@
-// The Rat: the city's underground raver, the one still dancing in the warehouse at 6 a.m. A
-// hunched, pear-shaped fur body with a darker back and a pale belly, an open rave vest, glow bands
-// on the wrists, small pink-palmed paws with claws, thick haunches over chunky sneakers, a long
-// segmented tail (rat-tail.ts) and a head with snout, round ears, whiskers and a bucket hat
-// (rat-head.ts). Same skeleton as every dancer, so leg IK and the routines drive it unchanged.
+// The Rat: the city's underground raver, the one still dancing in the warehouse at 6 a.m. Wiry, not
+// heavy: a narrow chest under a cropped dark tank, a soft hunch behind the neck so the head juts
+// forward and low, glow bands on the wrists, pale paws with claws, lean legs over chunky sneakers, a long segmented tail (rat-tail.ts) and a head with a long snout, round
+// ears, whiskers, shutter shades and a bucket hat (rat-head.ts). One accent colour (the signal key)
+// carries every glow, so the rest stays fur, ink and pale. Same skeleton as every dancer, so leg IK
+// and the routines drive it unchanged.
 import type { PartBuilder } from '../../builder';
 import type { PaletteKey } from '../../palette';
 import { band, sneaker } from './parts';
@@ -11,7 +12,7 @@ import { buildTail, type TailKeys } from './rat-tail';
 import { FOREARM, SHIN, THIGH, UPPER_ARM, type Dress } from './rig';
 
 interface Look extends HeadKeys, TailKeys {
-  readonly vest: PaletteKey;
+  readonly tank: PaletteKey;
   readonly glow: PaletteKey;
   readonly shoe: PaletteKey;
   readonly sole: PaletteKey;
@@ -19,75 +20,80 @@ interface Look extends HeadKeys, TailKeys {
   readonly claw: PaletteKey;
 }
 
-// Fur sits on mid greys in every palette, so the rat reads against pale walls and dark floors alike;
-// the pink parts and glow bands use the signal key, the one colour noir red keeps alive.
+// Fur sits on mid greys in every palette, so the rat reads against pale walls and dark floors alike.
+// The signal key is the only accent (noir red keeps it alive); clothes stay in the ink keys.
 const LEAD: Look = {
-  fur: 'tileAlt', furDark: 'beam', belly: 'rail', pink: 'signal', teeth: 'light', eye: 'dark', glint: 'light',
-  hat: 'yellow', hatBand: 'slab', root: 'tileAlt', bare: 'pillar', vest: 'accent', glow: 'signal',
-  shoe: 'light', sole: 'slab', palm: 'signal', claw: 'pillar',
+  fur: 'tileAlt', furDark: 'beam', belly: 'tile', pink: 'signal', teeth: 'light', eye: 'dark', glint: 'light',
+  hat: 'slab', hatBand: 'signal', shades: 'dark', root: 'tileAlt', bare: 'rail', tank: 'slab',
+  glow: 'signal', shoe: 'light', sole: 'slab', palm: 'tile', claw: 'pillar',
 };
 const SHADOW: Look = {
   fur: 'slab', furDark: 'dark', belly: 'beam', pink: 'light', teeth: 'light', eye: 'dark', glint: 'light',
-  hat: 'dark', hatBand: 'light', root: 'slab', bare: 'beam', vest: 'dark', glow: 'light',
-  shoe: 'dark', sole: 'light', palm: 'light', claw: 'beam',
+  hat: 'dark', hatBand: 'light', shades: 'dark', root: 'slab', bare: 'beam', tank: 'dark',
+  glow: 'light', shoe: 'dark', sole: 'light', palm: 'beam', claw: 'beam',
 };
 
-/** Pear-shaped body, hump on the upper back, pale belly, open vest over the chest. */
-function body(p: PartBuilder, k: Look): void {
-  // Pear: a round pot belly low down, narrowing to sloped shoulders.
-  p.box(k.fur, [-0.26, 0.26, -0.09, 0.26, -0.15, 0.15]);
-  p.box(k.fur, [-0.2, 0.2, 0.24, 0.5, -0.13, 0.12]);
-  p.box(k.fur, [-0.15, 0.15, 0.48, 0.6, -0.11, 0.1]);
-  p.box(k.fur, [-0.3, 0.3, 0.46, 0.56, -0.08, 0.07]);
-  p.box(k.belly, [-0.1, 0.1, -0.02, 0.28, 0.15, 0.162]);
-  p.box(k.belly, [-0.075, 0.075, 0.3, 0.44, 0.12, 0.132]);
-  // The hunch: a darker hump rising from mid back up into the neck.
-  p.box(k.furDark, [-0.18, 0.18, 0.2, 0.55, -0.2, -0.12]);
-  p.box(k.furDark, [-0.14, 0.14, 0.5, 0.66, -0.17, -0.05]);
-  // Open vest: two front panels with the belly showing between them, a back panel over the hump.
-  for (const s of [1, -1]) {
-    p.box(k.vest, [s * 0.1, s * 0.212, 0.24, 0.54, -0.14, 0.137]);
-    p.line([s * 0.1, 0.24, 0.138], [s * 0.1, 0.54, 0.138]);
-  }
-  p.box(k.vest, [-0.09, 0.09, 0.22, 0.54, -0.21, -0.14]);
+/** A box with its four vertical edges cut back by `cut`: reads round in the flat toon shading. */
+function chamfer(p: PartBuilder, key: PaletteKey, b: readonly [number, number, number, number, number, number], cut: number): void {
+  const [x0, x1, y0, y1, z0, z1] = b;
+  p.box(key, [x0, x1, y0, y1, z0 + cut, z1 - cut]);
+  p.box(key, [x0 + cut, x1 - cut, y0, y1, z0, z1]);
 }
 
-/** Small paw: pink palm, four pale claws and a thumb nub, hanging from the wrist. */
+/** Lean pear: a small belly, narrow chest, a soft hunch behind the neck; cropped tank over the chest. */
+function body(p: PartBuilder, k: Look): void {
+  chamfer(p, k.fur, [-0.2, 0.2, -0.08, 0.2, -0.13, 0.14], 0.065);
+  chamfer(p, k.fur, [-0.17, 0.17, 0.18, 0.42, -0.12, 0.12], 0.055);
+  chamfer(p, k.fur, [-0.13, 0.13, 0.4, 0.56, -0.11, 0.09], 0.045);
+  // Shoulder caps bridging to the arms, kept slim.
+  for (const x of [0.11, -0.3]) chamfer(p, k.fur, [x, x + 0.19, 0.44, 0.55, -0.06, 0.06], 0.022);
+  // The hunch: one rounded swell of fur behind the shoulders, easing into the neck.
+  chamfer(p, k.fur, [-0.12, 0.12, 0.34, 0.6, -0.17, -0.04], 0.06);
+  chamfer(p, k.fur, [-0.08, 0.08, 0.56, 0.7, -0.14, -0.02], 0.04);
+  p.box(k.furDark, [-0.025, 0.025, 0.42, 0.66, -0.172, -0.15], false);
+  // Cropped tank: a front panel with thin straps over the shoulders and a glow hem.
+  p.box(k.tank, [-0.155, 0.155, 0.22, 0.47, 0.09, 0.128]);
+  p.box(k.tank, [-0.12, 0.12, 0.47, 0.52, 0.07, 0.1]);
+  for (const x of [0.06, -0.1]) p.box(k.tank, [x, x + 0.04, 0.5, 0.6, -0.15, 0.09]);
+  band(p, k.glow, 0.16, 0.09, 0.132, 0.22, 0.016, false);
+}
+
+/** Small paw: pale palm, four claws and a thumb nub, hanging from the wrist. */
 function paw(p: PartBuilder, side: number, k: Look): void {
-  p.box(k.palm, [-0.032, 0.032, -0.065, 0.005, -0.034, 0.044]);
+  p.box(k.palm, [-0.03, 0.03, -0.06, 0.005, -0.032, 0.04]);
   for (let i = 0; i < 4; i++) {
-    const z = -0.024 + i * 0.017;
-    p.box(k.claw, [-0.007, 0.007, -0.1, -0.055, z, z + 0.011], false);
+    const z = -0.024 + i * 0.016;
+    p.box(k.claw, [-0.006, 0.006, -0.095, -0.05, z, z + 0.01], false);
   }
-  p.box(k.palm, [-side * 0.02, -side * 0.034, -0.05, -0.02, 0.03, 0.05], false);
+  p.box(k.palm, [-side * 0.018, -side * 0.032, -0.045, -0.018, 0.028, 0.046], false);
 }
 
 export const dressRat: Dress = (sk, hang, role) => {
   const k = role === 'lead' ? LEAD : SHADOW;
   const { torso, neck, pelvis } = sk;
 
-  // Rump: wide haunches on the pelvis so the hips stay round when the torso leans.
-  hang(pelvis, (p) => p.box(k.fur, [-0.235, 0.235, -0.12, 0.05, -0.17, 0.11]));
+  // Rump: round hips on the pelvis so the hips stay round when the torso leans.
+  hang(pelvis, (p) => chamfer(p, k.fur, [-0.19, 0.19, -0.12, 0.06, -0.15, 0.11], 0.055));
   hang(torso, (p) => body(p, k));
   const head = buildRatHead(neck, hang, k);
   const tail = buildTail(pelvis, hang, k);
 
   for (const limb of sk.limbs) {
     const s = limb.side;
-    // Thick furry haunch narrowing to a thin shin over chunky rave sneakers.
+    // Lean haunch narrowing to a thin shin over chunky rave sneakers.
     hang(limb.thigh, (p) => {
-      p.box(k.fur, [-0.1, 0.1, -0.22, 0.04, -0.14, 0.11]);
-      p.box(k.fur, [-0.075, 0.075, -THIGH, -0.2, -0.1, 0.075]);
+      chamfer(p, k.fur, [-0.08, 0.08, -0.22, 0.05, -0.11, 0.09], 0.03);
+      chamfer(p, k.fur, [-0.06, 0.06, -THIGH, -0.2, -0.07, 0.06], 0.018);
     });
     hang(limb.knee, (p) => {
-      p.box(k.fur, [-0.058, 0.058, -SHIN + 0.03, 0.02, -0.07, 0.06]);
-      band(p, k.belly, 0.064, -0.076, 0.066, -SHIN + 0.05, 0.04);
+      chamfer(p, k.fur, [-0.045, 0.045, -SHIN + 0.03, 0.02, -0.05, 0.048], 0.013);
+      band(p, k.furDark, 0.052, -0.058, 0.054, -SHIN + 0.05, 0.04);
     });
     hang(limb.ankle, (p) => sneaker(p, s, { upper: k.shoe, sole: k.sole, trim: k.sole }));
-    hang(limb.shoulder, (p) => p.box(k.fur, [-0.055, 0.055, -UPPER_ARM, 0.04, -0.062, 0.06]));
+    hang(limb.shoulder, (p) => chamfer(p, k.fur, [-0.048, 0.048, -UPPER_ARM, 0.04, -0.052, 0.05], 0.015));
     hang(limb.elbow, (p) => {
-      p.box(k.fur, [-0.044, 0.044, -FOREARM + 0.01, 0.02, -0.05, 0.048]);
-      band(p, k.glow, 0.048, -0.054, 0.052, -FOREARM + 0.03, 0.03);
+      chamfer(p, k.fur, [-0.038, 0.038, -FOREARM + 0.01, 0.02, -0.042, 0.04], 0.01);
+      band(p, k.glow, 0.042, -0.046, 0.044, -FOREARM + 0.03, 0.03);
     });
     hang(limb.wrist, (p) => paw(p, s, k));
   }
