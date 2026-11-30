@@ -1,7 +1,9 @@
-// GENERATED from dead4rat-v3/ui-kit/fault/fault-engine.js (6e1d629c) - DO NOT EDIT BY HAND
+// GENERATED from dead4rat-v3/ui-kit/fault/fault-engine.js (ee969df3) - DO NOT EDIT BY HAND
 /*! FAULT engine by JAS.BLACK - vendored from https://github.com/markdo27/fault_d4r (commit e0c77f8, src/engine.js).
  *  Copyright (c) 2026 JasBlack. MIT License, full text in LICENSE-FAULT.txt next to this file.
- *  DEAD4RAT changes: monoTint 3 = neutral white phosphor (no blue/green/amber cast). Nothing else is changed. */
+ *  DEAD4RAT changes: monoTint 3 = neutral white phosphor (no blue/green/amber cast), and a TAPE pass between decode
+ *  and finish (a VHS / composite tape model written for this engine after ntsc-rs by valadaptive, MIT License, full
+ *  text in LICENSE-NTSCRS.txt; no ntsc-rs code is copied). Nothing else is changed. */
 /* FAULT — original experimental composite-signal engine. No vendor DSP code. */
 'use strict';
 class FaultEngine {
@@ -242,6 +244,45 @@ void main(){vec2 o=(uv-.5)/fitA+.5;vec3 c=vec3(0);if(all(greaterThanEqual(o,vec2
  vec4 old=texture(previous,uv);float free=1.-selection(a,paint,fitA,uv);
  frag=free>.5?vec4(mix(old.a>.01?old.rgb:c,c,.12),min(1.,old.a+.1)):old;}`);
     this.decoded=this.target(canvas.width,canvas.height);
+    // TAPE (DEAD4RAT): a VHS / composite tape pass on the decoded picture, after ntsc-rs (MIT). Per-line timing
+    // errors (edge wave, head switching at the bottom, a rolling tracking band), the tape's narrow brightness
+    // bandwidth and much narrower colour bandwidth, ringing and smear, colour delay, phase error and noise,
+    // dropped colour lines and snow. Skipped entirely while tape is 0.
+    this.taped=this.target(canvas.width,canvas.height);
+    this.tape=this.program(pre+`
+uniform sampler2D image;uniform vec2 outputSize;
+uniform float tape,tapeSpeed,tapeHead,tapeTrack,tapeWave,tapeChromaDelay,tapeChromaNoise,tapePhaseNoise,tapePhase,tapeSnow,tapeLumaNoise,tapeRinging,tapeSmear,tapeChromaLoss;
+const float ROWS=480.,SAMPLES=720.;
+float th21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+void main(){
+ vec3 orig=texture(image,uv).rgb;
+ float row=floor((1.-uv.y)*ROWS),frame=mod(floor(time*30.),997.),px=1./SAMPLES;
+ // Per-line timing: the whole line lands early or late.
+ float shift=tapeWave*12.*(noise1(row*.05+time*4.)-.5);
+ float hh=6.+tapeHead*10.,up=ROWS-1.-row,head=up<hh?1.-up/hh:0.;
+ shift+=head*tapeHead*((36.+12.*th21(vec2(frame,3.)))*(.6+.4*head)+8.*(th21(vec2(row,frame))-.5));
+ float band=(1.-uv.y-(fract(time*.07)*1.3-.15))/(.03+.05*tapeTrack),bandK=tapeTrack>0.&&abs(band)<1.?cos(band*PI*.5):0.;
+ shift+=bandK*tapeTrack*40.*(noise1(row*.7+frame*1.3)-.5);
+ float x=uv.x-shift*px,inside=step(0.,x)*step(x,1.);
+ // Brightness: tape bandwidth (worse at LP/EP), one-sided smear, ringing past edges.
+ float sl=.6+tapeSpeed*.7,sw=sl*3.,Y=0.,W=0.,Yw=0.,Ww=0.;
+ for(int k=-8;k<=3;k++){float fk=float(k);float y=dot(texture(image,vec2(x+fk*px,uv.y)).rgb,vec3(.299,.587,.114));
+  float w=exp(-fk*fk/(2.*sl*sl))+(k<=0?tapeSmear*exp(fk*.35):0.),ww=exp(-fk*fk/(2.*sw*sw));Y+=y*w;W+=w;Yw+=y*ww;Ww+=ww;}
+ Y/=W;Yw/=Ww;Y+=tapeRinging*(Y-Yw)*2.;
+ // Colour: far narrower, late by the chroma delay, phase turned and jittered per line, streaky noise.
+ float sc=2.5+tapeSpeed*1.5,cx=x+tapeChromaDelay*8.*px;vec2 iq=vec2(0);float wc=0.;
+ for(int k=-3;k<=3;k++){float fk=float(k)*2.,w=exp(-fk*fk/(2.*sc*sc));iq+=yiq(texture(image,vec2(cx+fk*px,uv.y)).rgb).yz*w;wc+=w;}
+ iq/=wc;
+ float ph=tapePhase*PI+tapePhaseNoise*2.*(th21(vec2(row,frame+7.))-.5);iq=mat2(cos(ph),sin(ph),-sin(ph),cos(ph))*iq;
+ float cs=x*SAMPLES/6.;iq+=tapeChromaNoise*.3*(vec2(noise1(cs+row*13.1+frame*5.3),noise1(cs+row*7.7+frame*3.1+50.))-.5);
+ if(th21(vec2(row,frame+13.))<tapeChromaLoss*.3)iq=vec2(0);
+ // Grain, the tracking band's hash, and snow: short white streaks, thicker in the band and the head switch.
+ Y+=tapeLumaNoise*.2*(th21(uv*outputSize+vec2(frame*.37,frame*.11))-.5)+bandK*tapeTrack*.3*(th21(vec2(x*SAMPLES,row+frame))-.5);
+ float seg=floor(x*SAMPLES/4.),sn=tapeSnow*(1.+4.*bandK*tapeTrack+2.*head);
+ Y=mix(Y,1.,step(1.-sn*.02,th21(vec2(seg+frame*31.,row)))*(.6+.4*th21(vec2(row,seg))));
+ vec3 c=rgb(vec3(Y,iq))*inside;
+ frag=vec4(mix(orig,clamp(c,0.,1.),tape),1);
+}`);
     this.finish=this.program(pre+`
 uniform sampler2D decoded,previous,a,paint;uniform vec2 fitA;
 uniform float frameFeedback,zoom,rotation,scanlines,wet,bypass,contrast,scanDisp,scanCount,colorize,colorBands,colorShift,persist;
@@ -382,10 +423,10 @@ void main(){
   // samples per line scale with the frame, so a portrait picture has the same scanline and carrier density as 16:9.
   signalSize(w,h){const q=this.quality||1,m=this.maxTex||4096;this.sw=Math.min(m,Math.round(2048*w/1920));this.sh=Math.min(m,Math.round(576*h/1080));this.tw=Math.max(2,Math.round(w/4/q));this.th=Math.max(2,Math.round(h/4/q));}
   resize(w,h,force){if(!force&&w===this.canvas.width&&h===this.canvas.height)return false;const g=this.gl,drop=t=>{g.deleteTexture(t.texture);g.deleteFramebuffer(t.fbo);};
-   for(const t of[this.raw,...this.bent,...this.locks,...this.frames,this.decoded,this.comp,...this.tracks,...this.plates])drop(t);
+   for(const t of[this.raw,...this.bent,...this.locks,...this.frames,this.decoded,this.taped,this.comp,...this.tracks,...this.plates])drop(t);
    this.canvas.width=w;this.canvas.height=h;this.signalSize(w,h);
    this.raw=this.target(this.sw,this.sh);this.bent=[this.target(this.sw,this.sh),this.target(this.sw,this.sh)];this.locks=[this.target(1,this.sh),this.target(1,this.sh)];
-   this.frames=[this.target(w,h),this.target(w,h)];this.decoded=this.target(w,h);this.comp=this.target(w,h);this.tracks=[this.target(this.tw,this.th),this.target(this.tw,this.th)];this.plates=[this.target(this.tw*2,this.th*2),this.target(this.tw*2,this.th*2)];this.trackSeed=1;this.clear();return true;}
+   this.frames=[this.target(w,h),this.target(w,h)];this.decoded=this.target(w,h);this.taped=this.target(w,h);this.comp=this.target(w,h);this.tracks=[this.target(this.tw,this.th),this.target(this.tw,this.th)];this.plates=[this.target(this.tw*2,this.th*2),this.target(this.tw*2,this.th*2)];this.trackSeed=1;this.clear();return true;}
   setTrack(lut){if(lut)this.upload(this.lutTex,lut);this.trackOn=lut?1:0;this.trackSeed=1;}
   clearPlate(){const g=this.gl;g.clearColor(0,0,0,0);for(const t of this.plates){g.bindFramebuffer(g.FRAMEBUFFER,t.fbo);g.clear(g.COLOR_BUFFER_BIT);}g.clearColor(0,0,0,1);}
   setMask(canvas){if(canvas)this.upload(this.maskTex,canvas);this.maskActive=canvas?1:0;}
@@ -402,7 +443,8 @@ void main(){
     this.pass(this.bend,this.bent[i],{raw:this.raw.texture,previous:this.bent[j].texture},v);
     this.pass(this.receiver,this.locks[i],{signal:this.bent[i].texture,previous:this.locks[j].texture},v);
     this.pass(this.decode,this.decoded,{signal:this.bent[i].texture,locks:this.locks[i].texture,a:this.inputA},v);
-    this.pass(this.finish,this.frames[i],{decoded:this.decoded.texture,previous:this.frames[j].texture,a:this.inputA,paint},v);
+    let dec=this.decoded.texture;if((values.tape||0)>0){this.pass(this.tape,this.taped,{image:dec},v);dec=this.taped.texture;}
+    this.pass(this.finish,this.frames[i],{decoded:dec,previous:this.frames[j].texture,a:this.inputA,paint},v);
     let shown=this.frames[i].texture;if(this.layers){this.pass(this.parts,this.comp,{image:shown,a:this.inputA},{...v,...this.layers});shown=this.comp.texture;}
     this.pass(this.present,null,{image:shown,a:this.inputA,paint},v);this.frame++;
   }

@@ -1,4 +1,4 @@
-/* GENERATED from dead4rat-v3/ui-kit/d4r-shell.css (fd1d2f5b) - DO NOT EDIT BY HAND */
+/* GENERATED from dead4rat-v3/ui-kit/d4r-shell.css (f9a698e2) - DO NOT EDIT BY HAND */
 /* ==========================================================================
    DEAD4RAT.SPACE - UNIFIED WORKSPACE SHELL & TOP SUITE BAR (40px)
    Shared across: 001 Terminal Decay (/), 002 The Eye (/theeye/), 003 Dollyzoom (/dollyzoom/)
@@ -127,6 +127,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  /* safe: when the strip runs out of room it keeps the first chip (FPS) and clips the end, not both sides. */
+  justify-content: safe center;
   gap: 8px;
   padding: 0 10px;
   min-width: 0;
