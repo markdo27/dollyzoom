@@ -1,7 +1,8 @@
 // Ties the Strudel box to the music engine: renders the pattern at the app's tempo, hands the
-// loop to the engine and, when music is playing, carries on from the same beat.
+// song (or loop) to the engine and, when music is playing, carries on from the same beat.
 import type { MusicEngine } from '../audio/engine';
 import { renderStrudel } from '../audio/strudel';
+import type { StrudelForm } from '../audio/strudel-form';
 import { createStrudelPanel } from './strudel-panel';
 
 /** A tempo change waits this long for more changes (a dragged slider) before it renders again. */
@@ -26,11 +27,27 @@ export interface StrudelSong {
   retempo(): void;
   /** True when the engine holds a render at the current tempo. */
   ready(): boolean;
+  /** Song form of the render in the engine, or null when none is loaded. */
+  form(): StrudelForm | null;
+}
+
+/** Seconds as m:ss. */
+export function clock(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** The line under the code box once a render has landed. */
+export function renderInfo(events: number, form: StrudelForm, seconds: number, bpm: number): string {
+  const n = form.sections.length;
+  const shape = n > 1 ? `${n} sections, ${form.bars} bars` : `${form.bars} bars that loop`;
+  return `${events} notes, ${shape} (${clock(seconds)}) at ${bpm} BPM.`;
 }
 
 export function createStrudelSong(host: StrudelSongHost): StrudelSong {
   let gen = 0;
   let loadedBpm: number | null = null;
+  let loadedForm: StrudelForm | null = null;
   let timer = 0;
   /** The render in flight; asking again for the same code and tempo waits for it instead. */
   let pending: { readonly code: string; readonly bpm: number; readonly done: Promise<boolean> } | null = null;
@@ -40,6 +57,7 @@ export function createStrudelSong(host: StrudelSongHost): StrudelSong {
     const mine = ++gen;
     // Until this render lands, the engine may hold another song (a file picked in between).
     loadedBpm = null;
+    loadedForm = null;
     panel.setBusy(true);
     panel.setInfo(`Rendering at ${bpm} BPM...`);
     try {
@@ -48,10 +66,11 @@ export function createStrudelSong(host: StrudelSongHost): StrudelSong {
       const beat = host.resumeBeat();
       host.music.useBuffer(out.buffer, 0);
       loadedBpm = bpm;
+      loadedForm = out.form;
       if (beat !== null) await host.play(beat);
       const note = out.warning ? ` Some notes failed: ${out.warning}` : '';
-      panel.setInfo(`${out.events} notes, ${out.buffer.duration.toFixed(1)} s loop at ${bpm} BPM.${note}`, note !== '');
-      host.status(`Strudel pattern at ${bpm} BPM.`);
+      panel.setInfo(`${renderInfo(out.events, out.form, out.buffer.duration, bpm)}${note}`, note !== '');
+      host.status(out.form.sections.length > 1 ? `Strudel song, ${out.form.bars} bars at ${bpm} BPM.` : `Strudel pattern at ${bpm} BPM.`);
       return true;
     } catch (err) {
       if (mine !== gen) return false;
@@ -84,6 +103,7 @@ export function createStrudelSong(host: StrudelSongHost): StrudelSong {
       timer = window.setTimeout(() => void song.render(), RETEMPO_DELAY_MS);
     },
     ready: () => host.chosen() && loadedBpm === host.bpm() && host.music.kind() === 'file',
+    form: () => (host.chosen() && host.music.kind() === 'file' ? loadedForm : null),
   };
   return song;
 }

@@ -11,6 +11,7 @@ import {
   strudelCps,
 } from '../src/audio/strudel-loop';
 import { PEAK_CEILING, TARGET_LUFS, measureLufs, truePeak } from '../src/audio/master';
+import { formOf } from '../src/audio/strudel-form';
 import { DEFAULT_STRUDEL_PRESET, OFFLINE_SOUNDS, STRUDEL_PRESETS, presetById } from '../src/audio/strudel-presets';
 
 describe('strudel tempo', () => {
@@ -126,12 +127,35 @@ describe('strudel presets', () => {
     expect(presetById('nope')).toBeUndefined();
   });
 
-  it.each(STRUDEL_PRESETS.map((p) => [p.id, p.code] as const))('%s plays offline sounds within the event budget', async (_id, code) => {
+  it.each(STRUDEL_PRESETS.map((p) => [p.id, p.code] as const))('%s is a whole song of offline sounds within the event budget', async (_id, code) => {
+    const form = formOf(code);
+    expect(form.sections.length).toBeGreaterThan(1);
     const { pattern } = await evaluate(code);
-    const haps = (pattern as Pattern).queryArc(0, STRUDEL_BARS, { _cps: strudelCps(128) }).filter((h) => h.hasOnset());
-    expect(haps.length).toBeGreaterThan(STRUDEL_BARS * 4);
+    const haps = (pattern as Pattern).queryArc(0, form.bars, { _cps: strudelCps(128) }).filter((h) => h.hasOnset());
+    expect(haps.length).toBeGreaterThan(form.bars * 4);
     expect(haps.length).toBeLessThan(STRUDEL_MAX_EVENTS);
     const sounds = new Set(haps.map((h) => String(h.value.s)));
     for (const s of sounds) expect(OFFLINE_SOUNDS.has(s), `sound ${s}`).toBe(true);
+  });
+
+  it.each(STRUDEL_PRESETS.filter((p) => formOf(p.code).sections.some((s) => s.name === 'Break')).map((p) => [p.id, p.code] as const))(
+    '%s drops the kick in the break and has it in the mains',
+    async (_id, code) => {
+      const form = formOf(code);
+      const { pattern } = await evaluate(code);
+      const kicks = (name: string) => {
+        const s = form.sections.find((x) => x.name === name)!;
+        return (pattern as Pattern).queryArc(s.start / 4, s.end / 4, { _cps: strudelCps(128) })
+          .filter((h) => h.hasOnset() && h.value.s === 'sbd').length;
+      };
+      expect(kicks('Break')).toBe(0);
+      expect(kicks('Main')).toBeGreaterThanOrEqual(64);
+      expect(kicks('Main 2')).toBeGreaterThanOrEqual(64);
+    },
+  );
+
+  it('the techno presets share the 96-bar song form', () => {
+    const songs = STRUDEL_PRESETS.filter((p) => p.id !== 'breakdown');
+    for (const p of songs) expect(formOf(p.code).bars, p.id).toBe(96);
   });
 });

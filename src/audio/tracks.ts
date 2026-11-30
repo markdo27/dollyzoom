@@ -1,6 +1,7 @@
 // Registry of the built-in songs. Every track is 128 beats on the app's beat grid, so the picture
 // can switch songs (or full <-> beat stems) mid-play and stay on the same beat.
 import { masterLayers, type StereoData, type TrackLayers } from './master';
+import { sectionAt, type SectionPosition } from './sections';
 import { SYNTHWAVE } from './synth';
 import { ACID } from './track-acid';
 import { EBM } from './track-ebm';
@@ -60,15 +61,9 @@ export function isStems(v: unknown): v is Stems {
 }
 
 /** Section under `beat` (wrapped into the loop), its index, and the bar inside the song (1-based). */
-export function trackSectionAt(
-  id: TrackId,
-  beat: number,
-): { section: TrackSection; index: number; bar: number; bars: number } {
+export function trackSectionAt(id: TrackId, beat: number): SectionPosition {
   const t = TRACKS[id];
-  const b = Number.isFinite(beat) ? ((beat % t.beats) + t.beats) % t.beats : 0;
-  const found = t.sections.findIndex((s) => b >= s.start && b < s.end);
-  const index = found < 0 ? 0 : found;
-  return { section: t.sections[index], index, bar: Math.floor(b / 4) + 1, bars: Math.ceil(t.beats / 4) };
+  return sectionAt(t.sections, t.beats, beat);
 }
 
 const checkArgs = (id: TrackId, bpm: number, sampleRate: number): void => {

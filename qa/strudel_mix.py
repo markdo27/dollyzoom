@@ -2,22 +2,25 @@
 
     python qa/strudel_mix.py <app url> [preset ...]
 
-Renders each preset through the app, grabs the loop buffer it plays, writes it to
+Renders each preset through the app, grabs the song buffer it plays, writes it to
 qa/out/strudel/<id>.wav to listen to, and prints the level and balance: RMS and crest factor,
-loudness per 4 bars (shows the arrangement), and energy per band relative to the loudest band.
+loudness per section of the song form (the arrangement), energy per band relative to the loudest
+band, and the sections the song bar shows.
 """
-import asyncio, base64, json, sys, time, wave
+import asyncio, base64, json, re, sys, time, wave
 from pathlib import Path
 import numpy as np
 from playwright.async_api import async_playwright
 
 sys.stdout.reconfigure(encoding='utf-8')
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:5190'
-PRESETS = sys.argv[2:] or ['peaktime', 'acid303', 'dub', 'hypnotic', 'detroit', 'industrial', 'minimalgroove', 'melodic']
+PRESETS = sys.argv[2:] or ['warehouse', 'acid', 'minimal', 'breakdown', 'peaktime', 'acid303', 'dub', 'hypnotic', 'detroit', 'industrial', 'minimalgroove', 'melodic']
 BPM = 128
 OUT = Path(__file__).parent / 'out' / 'strudel'
 OUT.mkdir(parents=True, exist_ok=True)
 ARGS = ['--autoplay-policy=no-user-gesture-required', '--disable-renderer-backgrounding']
+FORM = re.compile(r'^[ \t]*const[ \t]+form[ \t]*=[ \t]*\{([^}\n]*)\}', re.M)
+LOOP_BARS = 32
 BANDS = [('sub', 20, 60), ('bass', 60, 150), ('lowmid', 150, 500), ('mid', 500, 2000), ('presence', 2000, 6000), ('air', 6000, 16000)]
 
 # Keep the last long buffer the app builds: the finished loop out of renderStrudel.
@@ -50,12 +53,25 @@ def db(x: float) -> float:
     return 20 * np.log10(max(x, 1e-9))
 
 
-def analyse(left: np.ndarray, right: np.ndarray, rate: int) -> str:
+def form_of(code: str) -> list[tuple[str, int]]:
+    """Sections and bars of the code's form line, or one 32-bar loop like the app."""
+    m = FORM.search(code)
+    if not m:
+        return [('loop', LOOP_BARS)]
+    parts = [e.split(':') for e in m.group(1).split(',') if e.strip()]
+    return [(n.strip(), int(b)) for n, b in parts]
+
+
+def analyse(left: np.ndarray, right: np.ndarray, rate: int, form: list[tuple[str, int]]) -> str:
     mono = (left + right) / 2
     rms = float(np.sqrt(np.mean(mono ** 2)))
     peak = float(np.max(np.abs(np.stack([left, right]))))
-    bar = len(mono) / 32
-    sections = [db(float(np.sqrt(np.mean(mono[int(i * bar):int((i + 4) * bar)] ** 2)))) for i in range(0, 32, 4)]
+    bar = len(mono) / sum(b for _, b in form)
+    sections, at = [], 0
+    for name, bars in form:
+        part = mono[int(at * bar):int((at + bars) * bar)]
+        sections.append(f'{name} {db(float(np.sqrt(np.mean(part ** 2)))):5.1f}')
+        at += bars
     # Average power spectrum over 1 s frames.
     n = rate
     frames = [mono[i:i + n] * np.hanning(n) for i in range(0, len(mono) - n, n // 2)]
@@ -66,7 +82,7 @@ def analyse(left: np.ndarray, right: np.ndarray, rate: int) -> str:
     bands = ' '.join(f'{k} {10 * np.log10(v / top):+5.1f}' for k, v in power.items())
     width = db(float(np.sqrt(np.mean((left - right) ** 2)))) - db(rms)
     return (f'rms {db(rms):5.1f} dB, crest {db(peak) - db(rms):4.1f} dB, side {width:+5.1f} dB\n'
-            f'    per 4 bars: {" ".join(f"{s:5.1f}" for s in sections)}\n'
+            f'    per section: {" | ".join(sections)}\n'
             f'    bands: {bands}')
 
 
@@ -113,10 +129,20 @@ async def main():
             await pg.wait_for_function("!document.getElementById('strudelRender').disabled && window.__dzLoop && / notes, /.test(document.getElementById('strudelInfo').textContent)", timeout=180000)
             secs = time.time() - t0
             info = await pg.inner_text('#strudelInfo')
+            form = form_of(await pg.input_value('#strudelCode'))
             l, r, rate = await grab(pg)
             write_wav(OUT / f'{preset}.wav', l, r, rate)
             print(f'{preset:14} {secs:5.1f}s | {info}')
-            print('   ', analyse(l / 32767, r / 32767, rate))
+            print('   ', analyse(l / 32767, r / 32767, rate, form))
+            await pg.wait_for_timeout(500)
+            segs = await pg.locator('#song .songbar-seg').count()
+            shown = not await pg.locator('#song').evaluate("e => e.classList.contains('hidden')")
+            label = await pg.inner_text('#song .songbar-label') if shown else ''
+            want = len(form) if len(form) > 1 else 0
+            ok = (segs == want) and (shown == (want > 0))
+            print(f'    song bar: {"shown" if shown else "hidden"}, {segs} sections, "{label}"', '' if ok else f'<- expected {want}')
+            if not ok:
+                errors.append(f'{preset}: song bar shows {segs} sections, expected {want}')
         await b.close()
     print('console:', errors or 'none')
 

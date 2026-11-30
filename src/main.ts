@@ -26,7 +26,8 @@ import { attachCameraControls, type DragMode } from './camera-controls';
 import { createMusicEngine, type MusicKind } from './audio/engine';
 import { createEar } from './audio/react-ear';
 import { reactCamera, type ReactCamera, type ReactSample } from './audio/react-analysis';
-import { TRACKS, TRACK_IDS, isStems, isTrackId, trackSectionAt, type TrackId } from './audio/tracks';
+import { TRACKS, TRACK_IDS, isStems, isTrackId, type TrackId, type TrackSection } from './audio/tracks';
+import { sectionAt } from './audio/sections';
 import { DANCE_STYLES, travelAt, type DanceStyle } from './dance';
 import { routePoint } from './route';
 import { performerAt, type Performer } from './performer';
@@ -202,12 +203,29 @@ const swingView = (high: number) => {
   };
 };
 
-/** The director's shot at beat `b`, or null when it is off. Uses the song's sections when the built-in track plays. */
+interface ShownSong {
+  readonly key: string;
+  readonly sections: readonly TrackSection[];
+  readonly beats: number;
+}
+
+/** The song whose sections drive the song bar and the director: the built-in track, or a Strudel song with a form. */
+function shownSong(): ShownSong | null {
+  if (musicChoice === 'synth') {
+    const t = TRACKS[settings.track];
+    return { key: `track:${settings.track}`, sections: t.sections, beats: t.beats };
+  }
+  if (musicChoice !== 'strudel') return null;
+  const form = strudel.form();
+  if (!form || form.sections.length < 2) return null;
+  return { key: `strudel:${form.key}`, sections: form.sections, beats: form.bars * 4 };
+}
+
+/** The director's shot at beat `b`, or null when it is off. Cuts on the song's sections when it has them. */
 function directorShot(b: number): DirectorShot | null {
   if (settings.director === 'off') return null;
-  const t = TRACKS[settings.track];
-  const synth = musicChoice === 'synth';
-  return directorAt(b, settings.director, synth ? t.sections : null, synth ? t.beats : undefined);
+  const song = shownSong();
+  return directorAt(b, settings.director, song ? song.sections : null, song ? song.beats : undefined);
 }
 
 /** Smooth (unpulsed) point along the dancer's route that the camera tracks like a Steadicam. */
@@ -803,11 +821,11 @@ function renderAt(clockBeats: number): void {
     actCard.classList.add('hidden');
   }
 
-  // Update the built-in track structure indicator when synth is selected.
-  if (musicChoice === 'synth') {
-    const at = trackSectionAt(settings.track, clockBeats);
-    const song = TRACKS[settings.track];
-    songBar.show(settings.track, song.sections, song.beats);
+  // Song structure strip for the built-in track or a Strudel song with a form.
+  const song = shownSong();
+  if (song) {
+    const at = sectionAt(song.sections, song.beats, clockBeats);
+    songBar.show(song.key, song.sections, song.beats);
     if (!songShown) {
       songShown = true;
       layout();

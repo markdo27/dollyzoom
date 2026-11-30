@@ -6,8 +6,8 @@ import { masterLayers } from './master';
 export const STRUDEL_BARS = 32;
 /** Extra bars rendered after the loop so reverb and delay tails can wrap onto its start. */
 export const STRUDEL_TAIL_BARS = 2;
-/** A pattern busier than this over the loop would take too long to render in the browser. */
-export const STRUDEL_MAX_EVENTS = 12000;
+/** A render with more notes than this (whole song) would take too long in the browser. */
+export const STRUDEL_MAX_EVENTS = 36000;
 /** Quieter than this everywhere counts as silence. */
 export const STRUDEL_SILENCE = 1e-4;
 /** Louder than this gets scaled down so the loop does not clip. */

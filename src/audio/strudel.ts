@@ -1,12 +1,13 @@
 // Strudel (https://strudel.cc, AGPL-3.0-or-later) as a music source. The pattern code is evaluated
-// with Strudel's own transpiler and rendered offline through its superdough synth into one loop
-// of STRUDEL_BARS bars at the app's tempo. The music engine then plays that loop like a song file,
-// so the beat clock comes from the audio itself, exactly as for the other music sources.
+// with Strudel's own transpiler and rendered offline through its superdough synth at the app's
+// tempo: the whole song when the code declares a form (`const form = { intro: 16, ... }`, see
+// strudel-form.ts), else one loop of STRUDEL_BARS bars. The music engine then plays the render like
+// a song file, so the beat clock comes from the audio itself, exactly as for the other music sources.
 //
 // Strudel is loaded on first use only, so the rest of the app does not pay for it.
 import type { StrudelHap, StrudelPattern } from '@strudel/core';
+import { formOf, type StrudelForm } from './strudel-form';
 import {
-  STRUDEL_BARS,
   STRUDEL_MAX_EVENTS,
   STRUDEL_SILENCE,
   STRUDEL_TAIL_BARS,
@@ -28,6 +29,8 @@ export interface StrudelRender {
   readonly buffer: AudioBuffer;
   readonly bpm: number;
   readonly events: number;
+  /** The sections the render follows (one 'Loop' section when the code declares no form). */
+  readonly form: StrudelForm;
   /** First sound that failed (an unknown sound name, say), or null when all played. */
   readonly warning: string | null;
 }
@@ -79,17 +82,17 @@ async function patternOf(lib: Lib, code: string): Promise<StrudelPattern> {
   return pattern;
 }
 
-function onsets(pattern: StrudelPattern, cps: number): StrudelHap[] {
+function onsets(pattern: StrudelPattern, cps: number, bars: number): StrudelHap[] {
   let haps: StrudelHap[];
   try {
-    haps = pattern.queryArc(0, STRUDEL_BARS, { _cps: cps });
+    haps = pattern.queryArc(0, bars, { _cps: cps });
   } catch (err) {
     throw new Error(`Strudel: ${messageOf(err)}`);
   }
   const starts = haps.filter((h) => h.hasOnset() && h.whole !== undefined);
   if (starts.length === 0) throw new Error('The pattern plays no notes.');
   if (starts.length > STRUDEL_MAX_EVENTS) {
-    throw new Error(`The pattern plays ${starts.length} notes in ${STRUDEL_BARS} bars; keep it under ${STRUDEL_MAX_EVENTS}.`);
+    throw new Error(`The pattern plays ${starts.length} notes in ${bars} bars; keep it under ${STRUDEL_MAX_EVENTS}.`);
   }
   // Ascending onsets matter for controls that depend on the graph state, such as `cut`.
   return [...starts].sort((a, b) => a.whole!.begin.valueOf() - b.whole!.begin.valueOf());
@@ -98,7 +101,7 @@ function onsets(pattern: StrudelPattern, cps: number): StrudelHap[] {
 /**
  * Schedules the notes on `ctx` a slice at a time and renders it; returns the raw buffer and the
  * first failure. Scheduling everything up front would put every note's filters and effects in the
- * graph for the whole render, which made a 32-bar loop take longer than playing it. Pausing the
+ * graph for the whole render, which made even a 32-bar loop take longer than playing it. Pausing the
  * render each slice also lets superdough drop the voices that have finished.
  */
 async function renderOn(lib: Lib, ctx: OfflineAudioContext, haps: StrudelHap[], cps: number): Promise<{ raw: AudioBuffer; warning: string | null }> {
@@ -144,11 +147,12 @@ async function renderOn(lib: Lib, ctx: OfflineAudioContext, haps: StrudelHap[], 
 }
 
 async function renderNow(code: string, bpm: number): Promise<StrudelRender> {
+  const form = formOf(code); // a bad form line fails here, before Strudel loads
   const lib = await loadLib();
   const pattern = await patternOf(lib, code);
   const cps = strudelCps(bpm);
-  const haps = onsets(pattern, cps);
-  const loopFrames = Math.round((STRUDEL_BARS / cps) * SAMPLE_RATE);
+  const haps = onsets(pattern, cps, form.bars);
+  const loopFrames = Math.round((form.bars / cps) * SAMPLE_RATE);
   const tailFrames = Math.round((STRUDEL_TAIL_BARS / cps) * SAMPLE_RATE);
   const ctx = new OfflineAudioContext(CHANNELS, loopFrames + tailFrames, SAMPLE_RATE);
   const { raw, warning } = await renderOn(lib, ctx, haps, cps);
@@ -160,10 +164,10 @@ async function renderNow(code: string, bpm: number): Promise<StrudelRender> {
   const mastered = masterLoop(looped, SAMPLE_RATE);
   const buffer = new AudioBuffer({ length: loopFrames, numberOfChannels: CHANNELS, sampleRate: SAMPLE_RATE });
   mastered.forEach((ch, i) => buffer.copyToChannel(ch, i));
-  return { buffer, bpm, events: haps.length, warning };
+  return { buffer, bpm, events: haps.length, form, warning };
 }
 
-/** Renders `code` into a seamless loop of STRUDEL_BARS bars at `bpm`. Calls queue behind each other. */
+/** Renders `code` into a seamless loop at `bpm`: its song form, or STRUDEL_BARS bars. Calls queue behind each other. */
 export function renderStrudel(code: string, bpm: number): Promise<StrudelRender> {
   const run = queue.then(() => renderNow(code, bpm));
   queue = run.catch(() => undefined);
