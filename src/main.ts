@@ -1,3 +1,5 @@
+import './vendor/d4r-tokens.css';
+import './vendor/d4r-shell.css';
 import './style.css';
 import { cameraPose, type Bounds, type Shot } from './camera-math';
 import { DEFAULTS, OUTPUTS, VERTIGO_FOV, type Aspect } from './config';
@@ -419,7 +421,7 @@ function scaleTempo(factor: number): void {
 
 // ---- Rendering ------------------------------------------------------------------------------
 
-const PHONE_QUERY = '(max-width: 820px)';
+const PHONE_QUERY = '(max-width: 767.98px)';
 /** Share of the phone screen height the picture may take; the rest stays for the controls. */
 const PHONE_PICTURE_SHARE = 0.4;
 
@@ -744,6 +746,11 @@ function renderAt(clockBeats: number): void {
   const wholeBeat = Math.floor(Math.max(0, b));
   if (playing && wholeBeat !== lastBeat) {
     lastBeat = wholeBeat;
+    const strip = document.getElementById('beatStrip');
+    if (strip) {
+      const idx = ((wholeBeat % 4) + 4) % 4;
+      Array.from(strip.children).forEach((el, i) => el.classList.toggle('on', i === idx));
+    }
     beatDot.classList.add('on');
     requestAnimationFrame(() => beatDot.classList.remove('on'));
   }
@@ -778,6 +785,10 @@ function frame(now: number): void {
 
 /** While recording, every control is locked so the clip keeps the length and tempo it started with. */
 function setLocked(locked: boolean): void {
+  const topRec = document.getElementById('topRec');
+  const topRecLabel = document.getElementById('topRecLabel');
+  if (topRec) topRec.dataset.recording = locked ? 'true' : 'false';
+  if (topRecLabel) topRecLabel.textContent = locked ? 'REC' : 'Rec';
   document
     .querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>(
       '.panel button, .panel input, .panel select, .transport button',
@@ -1014,6 +1025,10 @@ function syncControls(): void {
   playBtn.dataset.state = playing ? 'playing' : 'paused';
   playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
   $('bpmBadge').textContent = String(s.bpm);
+  const topBpm = document.getElementById('topBpm');
+  if (topBpm) topBpm.textContent = String(s.bpm);
+  const topAspect = document.getElementById('topAspect');
+  if (topAspect) topAspect.textContent = s.aspect;
   paintRanges(document);
   manualWrap.classList.toggle('hidden', playing);
   $('bigPlay').classList.toggle('hidden', started || recording !== null);
@@ -1228,6 +1243,31 @@ function bind(): void {
   $('restart').addEventListener('click', restart);
   $('tap').addEventListener('click', tap);
   $('record').addEventListener('click', () => void startRecord());
+  const d4rShell = document.getElementById('d4rShell');
+  const appMain = document.getElementById('appMain');
+  const topPanel = document.getElementById('topPanel');
+  const d4rUnhide = document.getElementById('d4rUnhide');
+  let panelOpen = true;
+  let uiHidden = false;
+  const syncShellUi = () => {
+    appMain?.classList.toggle('panel-hidden', !panelOpen);
+    topPanel?.setAttribute('aria-pressed', String(panelOpen));
+    d4rShell?.classList.toggle('is-ui-hidden', uiHidden);
+    d4rUnhide?.classList.toggle('hidden', !uiHidden);
+    layout();
+  };
+  const takeSnapshot = () => {
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      downloadBlob(blob, `d4r-003-dollyzoom-${settings.scene}-${settings.aspect.replace(':', 'x')}.png`);
+      setStatus('Snapshot saved.');
+    }, 'image/png');
+  };
+  document.getElementById('topRec')?.addEventListener('click', () => void startRecord());
+  document.getElementById('topSnap')?.addEventListener('click', takeSnapshot);
+  topPanel?.addEventListener('click', () => { panelOpen = !panelOpen; syncShellUi(); });
+  document.getElementById('topHide')?.addEventListener('click', () => { uiHidden = true; syncShellUi(); });
+  d4rUnhide?.addEventListener('click', () => { uiHidden = false; syncShellUi(); });
   bindCamera();
   bindMusic();
   bindRangeFill(document.querySelector('.panel') ?? document.body);
@@ -1249,6 +1289,12 @@ function bind(): void {
     hit?.blur();
   });
   window.addEventListener('keydown', (e) => {
+    if (e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (e.code === 'Digit1') { location.href = '/'; return; }
+      if (e.code === 'Digit2') { location.href = '/theeye/'; return; }
+      if (e.code === 'Digit3') { location.href = '/dollyzoom/'; return; }
+    }
+    if (e.key === 'Escape' && uiHidden) { uiHidden = false; syncShellUi(); return; }
     if (game.handleKey(e)) return;
     const target = e.target as HTMLElement;
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || recording) return;
@@ -1258,6 +1304,19 @@ function bind(): void {
       setPlaying(!playing);
     } else if (e.code === 'KeyT') {
       tap();
+    } else if (e.code === 'KeyD') {
+      panelOpen = !panelOpen; syncShellUi();
+    } else if (e.code === 'KeyH') {
+      uiHidden = !uiHidden; syncShellUi();
+    } else if (e.code === 'KeyS') {
+      takeSnapshot();
+    } else if (e.code === 'KeyV') {
+      void startRecord();
+    } else if (e.code === 'KeyF') {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      else void document.documentElement.requestFullscreen?.().catch(() => {});
+    } else if (e.key === '?') {
+      (document.getElementById('help') as HTMLElement & { togglePopover?: () => void })?.togglePopover?.();
     }
   });
 }

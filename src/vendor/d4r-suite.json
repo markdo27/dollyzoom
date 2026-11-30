@@ -1,0 +1,43 @@
+{
+  "brand": {
+    "name": "Dead4Rat",
+    "monogram": "D4R",
+    "domain": "https://dead4rat.space"
+  },
+  "apps": [
+    {
+      "index": "001",
+      "slug": "dead4rat",
+      "name": "Terminal Decay",
+      "shortName": "Dead4Rat",
+      "descriptor": "AUDIO SYNTH",
+      "href": "/"
+    },
+    {
+      "index": "002",
+      "slug": "theeye",
+      "name": "The Eye",
+      "shortName": "The Eye",
+      "descriptor": "OCULAR ECHO",
+      "href": "/theeye/"
+    },
+    {
+      "index": "003",
+      "slug": "dollyzoom",
+      "name": "Dollyzoom",
+      "shortName": "Dollyzoom",
+      "descriptor": "DOLLY SWING",
+      "href": "/dollyzoom/"
+    }
+  ],
+  "shortcuts": [
+    ["Space", "Play / Pause / Freeze"],
+    ["V", "Record video"],
+    ["S", "Snapshot PNG"],
+    ["D", "Toggle side panel"],
+    ["H", "Hide / show all controls"],
+    ["F", "Fullscreen"],
+    ["?", "Shortcuts help"],
+    ["Alt + 1 / 2 / 3", "Switch instrument (001 / 002 / 003)"]
+  ]
+}

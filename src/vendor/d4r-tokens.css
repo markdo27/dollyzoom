@@ -1,0 +1,67 @@
+/* GENERATED from dead4rat-v3/ui-kit/d4r-tokens.css (799b1bca) - DO NOT EDIT BY HAND */
+/* ==========================================================================
+   DEAD4RAT.SPACE - UNIFIED DESIGN TOKENS (Swiss-Industrial Monochrome)
+   Typography split: ~75% Swiss Neo-Grotesque (Geist) + ~25% Slashed-Zero Mono (JetBrains Mono)
+   Performance law: ZERO backdrop-filter, ZERO infinite chrome animations, solid surfaces.
+   ========================================================================== */
+
+:root {
+  /* Surfaces (Pure Black -> Elevated Dark Neutral, zero warm tint) */
+  --d4r-bg: #000000;
+  --d4r-bg-grid: #0A0A0A;
+  --d4r-surface-1: #0C0C0C;
+  --d4r-surface-2: #161616;
+  --d4r-surface-3: #202020;
+  --d4r-surface-invert: #FFFFFF;
+
+  /* Hairlines (1px architectural borders) */
+  --d4r-line-subtle: rgba(255, 255, 255, 0.08);
+  --d4r-line: rgba(255, 255, 255, 0.18);
+  --d4r-line-strong: rgba(255, 255, 255, 0.36);
+  --d4r-line-active: #FFFFFF;
+
+  /* Ink Scale (WCAG AA/AAA verified) */
+  --d4r-ink: #F2F2F2;
+  --d4r-ink-2: #B8B8B8;
+  --d4r-ink-muted: #8C8C8C;
+  --d4r-ink-ghost: #5A5A5A;
+  --d4r-ink-invert: #000000;
+
+  /* Single Signal Token (REC / Peak Clip / Critical Error ONLY) */
+  --d4r-rec: #FF2D2D;
+  --d4r-rec-ink: #000000;
+
+  /* Layout & Geometry */
+  --d4r-topbar-h: 40px;
+  --d4r-inspector-w: 340px;
+  --d4r-rail-w: 56px;
+  --d4r-radius-frame: 0px;
+  --d4r-radius-ctl: 0px;
+
+  /* Typography (75% Neo-Grotesque + 25% Slashed-Zero Mono) */
+  --d4r-font-sans: 'Geist', 'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --d4r-font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --d4r-num-features: "tnum" 1, "zero" 1;
+
+  /* Motion (crisp mechanical only, never infinite) */
+  --d4r-ease: cubic-bezier(0.2, 0, 0, 1);
+  --d4r-dur-fast: 80ms;
+
+  /* Shared Z-Index Contract */
+  --d4r-z-stage: 1;
+  --d4r-z-dock: 15;
+  --d4r-z-bottom: 20;
+  --d4r-z-gate: 30;
+  --d4r-z-topbar: 40;
+  --d4r-z-modal: 50;
+  --d4r-z-toast: 60;
+
+  color-scheme: dark;
+}
+
+.d4r-mono,
+[data-d4r-num] {
+  font-family: var(--d4r-font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: var(--d4r-num-features);
+}
