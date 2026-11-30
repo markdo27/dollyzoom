@@ -68,7 +68,9 @@ export function createSongBar(root: HTMLElement, onSeek: (beat: number) => void)
       head.style.left = `${songProgress(beat, total) * 100}%`;
       if (index !== active) {
         parts[active]?.classList.remove('on');
+        parts[active]?.removeAttribute('aria-current');
         parts[index]?.classList.add('on');
+        parts[index]?.setAttribute('aria-current', 'true');
         active = index;
       }
       if (nextLabel !== text) {

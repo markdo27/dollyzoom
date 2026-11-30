@@ -4,6 +4,8 @@ const TAB_KEY = 'dollyzoom.tab';
 
 const NEXT_KEYS = new Set(['ArrowDown', 'ArrowRight']);
 const PREV_KEYS = new Set(['ArrowUp', 'ArrowLeft']);
+/** How long the new group fades in after a switch; matches dz-tab-in in style.css. */
+const SWITCH_MS = 200;
 /** Tabs that were folded into another one: a remembered old tab opens its new home. */
 const MOVED_TABS: Readonly<Record<string, string>> = { motion: 'camera' };
 
@@ -15,6 +17,18 @@ export function initTabs(panel: HTMLElement, onChange?: (tab: string) => void): 
   const title = panel.querySelector<HTMLElement>('#inspTitle');
   const desc = panel.querySelector<HTMLElement>('#inspDesc');
   const body = panel.querySelector<HTMLElement>('.insp-body');
+  if (body?.id) for (const b of buttons) b.setAttribute('aria-controls', body.id);
+  let switchTimer = 0;
+
+  /** Replays the fade on the newly shown groups. */
+  const fadeIn = (): void => {
+    if (!body) return;
+    body.classList.remove('switching');
+    void body.offsetWidth;
+    body.classList.add('switching');
+    window.clearTimeout(switchTimer);
+    switchTimer = window.setTimeout(() => body.classList.remove('switching'), SWITCH_MS);
+  };
 
   const show = (tab: string): void => {
     for (const b of buttons) {
@@ -50,9 +64,12 @@ export function initTabs(panel: HTMLElement, onChange?: (tab: string) => void): 
   };
 
   buttons.forEach((b, i) => {
-    b.addEventListener('click', () => {
+    b.addEventListener('click', (e) => {
+      if (b.getAttribute('aria-selected') !== 'true') fadeIn();
       show(ids[i]);
       reveal();
+      // A mouse click should not leave focus on the tab, so Space still plays and pauses.
+      if (e.detail > 0) b.blur();
     });
     b.addEventListener('keydown', (e) => {
       const step = NEXT_KEYS.has(e.key) ? 1 : PREV_KEYS.has(e.key) ? -1 : 0;
@@ -60,6 +77,7 @@ export function initTabs(panel: HTMLElement, onChange?: (tab: string) => void): 
       e.preventDefault();
       const next = buttons[(i + step + buttons.length) % buttons.length];
       next.focus();
+      fadeIn();
       show(next.dataset.tab ?? ids[0]);
     });
   });

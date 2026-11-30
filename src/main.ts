@@ -36,7 +36,7 @@ import { createGame, type SongSnapshot } from './game/game';
 import { createStrudelSong } from './ui/strudel-song';
 import { LOOKS, currentLook, lookPatch } from './look-presets';
 import { decodeShare, shareUrl } from './share-link';
-import { bindRangeFill, paintRanges } from './ui/range-fill';
+import { bindRangeFill, paintRanges, setRange } from './ui/range-fill';
 import { CAM_FX_IDS, CAM_FX_LABELS, NO_CAM_FX, camFxAt, nearPlanePoint, panYaw, zoomFrustumToward, type CamFxFrame } from './cam-fx';
 
 const $ = <T extends HTMLElement>(id: string): T => {
@@ -100,6 +100,8 @@ let lastBeat = -1;
 let lastMix = 0;
 let lastAct = -1;
 let lastSection = '';
+/** The song strip takes stage height, so the picture is refitted whenever it appears or goes. */
+let songShown = false;
 let lastHalfHeight = 5;
 let taps: number[] = [];
 let dragMode: DragMode = 'move';
@@ -428,7 +430,14 @@ function stageRoomForPicture(): number {
   const head = stage.querySelector<HTMLElement>('.stage-head')?.offsetHeight ?? 0;
   const bar = stage.querySelector<HTMLElement>('.transport')?.offsetHeight ?? 0;
   const pads = (Number.parseFloat(cs.paddingTop) || 0) + (Number.parseFloat(cs.paddingBottom) || 0);
-  return stage.clientHeight - pads - head - bar - 2 * gap;
+  // The song strip sits between picture and transport when a track with sections is loaded.
+  const strip = stage.querySelector<HTMLElement>('.songbar');
+  let song = 0;
+  if (strip && strip.offsetParent !== null) {
+    const ss = getComputedStyle(strip);
+    song = strip.offsetHeight + (Number.parseFloat(ss.marginTop) || 0) + (Number.parseFloat(ss.marginBottom) || 0) + gap;
+  }
+  return stage.clientHeight - pads - head - bar - song - 2 * gap;
 }
 
 function fitViewport(): void {
@@ -437,7 +446,7 @@ function fitViewport(): void {
   const box = screenEl.getBoundingClientRect();
   // On a phone the screen area hugs the picture, so its height cap comes from the window instead.
   const phone = window.matchMedia(PHONE_QUERY).matches;
-  const pad = phone ? 0 : 24;
+  const pad = phone ? 0 : 12;
   const availW = Math.max(100, box.width - pad);
   const availH = Math.max(100, phone ? window.innerHeight * PHONE_PICTURE_SHARE : stageRoomForPicture() - pad);
   const scale = Math.min(availW / out.width, availH / out.height);
@@ -712,6 +721,10 @@ function renderAt(clockBeats: number): void {
     const at = trackSectionAt(settings.track, clockBeats);
     const song = TRACKS[settings.track];
     songBar.show(settings.track, song.sections, song.beats);
+    if (!songShown) {
+      songShown = true;
+      layout();
+    }
     songBar.update(clockBeats, at.index, `${at.section.name} · bar ${at.bar}/${at.bars}`);
     const text = `Section ${at.index + 1}/${song.sections.length}: ${at.section.name} (bar ${at.bar}/${at.bars})`;
     if (text !== lastSection) {
@@ -722,6 +735,10 @@ function renderAt(clockBeats: number): void {
     lastSection = '';
     synthSectionEl.textContent = '';
     songBar.hide();
+    if (songShown) {
+      songShown = false;
+      layout();
+    }
   }
 
   const wholeBeat = Math.floor(Math.max(0, b));
@@ -831,7 +848,7 @@ function setPlaying(next: boolean, withMusic = true): void {
   playing = next;
   if (next) started = true;
   if (!next) {
-    manual.value = String(lastMix);
+    setRange(manual, lastMix);
     music.pause();
   } else if (withMusic) {
     void playMusicAt(beats);
@@ -1225,6 +1242,12 @@ function bind(): void {
       setStatus('Recording cancelled because the tab was hidden. Keep the tab open while recording.', true);
     }
   });
+  // A mouse click should not park focus on a small toggle, so Space keeps playing and pausing.
+  document.addEventListener('click', (e) => {
+    if (e.detail === 0) return;
+    const hit = (e.target as HTMLElement).closest<HTMLElement>('.seg button, .look-grid button, .songbar-seg, .transport button');
+    hit?.blur();
+  });
   window.addEventListener('keydown', (e) => {
     if (game.handleKey(e)) return;
     const target = e.target as HTMLElement;
@@ -1243,12 +1266,14 @@ view.setDancer(settings.dancer);
 view.setSigns(settings.signs);
 view.setScene(scene());
 bind();
+// The paused opening frame is the telephoto end of the move: the dancer large, the street flat behind.
+// Set it before syncControls so the slider and its % label agree from the first frame.
+setRange(manual, 0);
 syncControls();
 layout();
-// The paused opening frame is the telephoto end of the move: the dancer large, the street flat behind.
-manual.value = '0';
 unlockAudioOnce();
-setStatus(sharedSetup ? 'Opened a shared setup. Press play to start.' : 'Press play to start.');
+// The big play button already says what to do; the status line stays quiet until there is news.
+setStatus(sharedSetup ? 'Opened a shared setup.' : '');
 requestAnimationFrame((now) => {
   lastFrame = now;
   frame(now);

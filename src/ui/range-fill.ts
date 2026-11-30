@@ -10,6 +10,12 @@ export function paintRange(input: HTMLInputElement): void {
   input.style.setProperty('--p', `${Math.min(100, Math.max(0, p)).toFixed(2)}%`);
 }
 
+/** Sets a slider from code and repaints its fill, so the track never lags the value. */
+export function setRange(input: HTMLInputElement, value: number | string): void {
+  input.value = String(value);
+  paintRange(input);
+}
+
 /** Repaints every slider under `root`, after values were set from code. */
 export function paintRanges(root: ParentNode): void {
   root.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(paintRange);
