@@ -14,12 +14,18 @@ import { beatLength, bpmFromTaps, stepBeats, swingAt, trainZAt, vertigoAt, MAX_B
 import { loadSettings, sanitize, saveSettings, type Motion, type Settings } from './settings';
 import { downloadBlob, snapshotCanvas, startRecording, type Recording } from './recorder';
 import './vendor/d4r-idle.js';
+import './vendor/d4r-audio.js';
+import './vendor/d4r-midi.js';
+import type { D4RAudioEar } from './vendor/d4r-audio';
+import type { D4RMidi } from './vendor/d4r-midi';
+import { createLiveReact, followTempo, pullToKick } from './audio/live-react';
+import { MIDI_TARGETS, MIDI_TARGET_NAMES, knobPatch, padPatch, type MidiTarget } from './midi-map';
 import { noirEchoAt, punchAt, rollAt, shiftFrustum, zoomFrustum } from './lens-fx';
 import { NEUTRAL_ADJUST, adjustFraming, blendFraming, highAngleView, vertigoFraming, type CameraAdjust } from './camera-adjust';
 import { attachCameraControls, type DragMode } from './camera-controls';
 import { createMusicEngine, type MusicKind } from './audio/engine';
 import { createEar } from './audio/react-ear';
-import { reactCamera, type ReactCamera } from './audio/react-analysis';
+import { reactCamera, type ReactCamera, type ReactSample } from './audio/react-analysis';
 import { TRACKS, TRACK_IDS, isStems, isTrackId, trackSectionAt, type TrackId } from './audio/tracks';
 import { DANCE_STYLES, travelAt, type DanceStyle } from './dance';
 import { routePoint } from './route';
@@ -109,13 +115,24 @@ let songShown = false;
 let lastHalfHeight = 5;
 let taps: number[] = [];
 let dragMode: DragMode = 'move';
-/** What the Music tab plays. A Strudel pattern plays in the engine as a rendered loop ('file'). */
-type MusicChoice = MusicKind | 'strudel';
+/**
+ * What the Music tab plays. A Strudel pattern plays in the engine as a rendered loop ('file'); the
+ * room mic leaves the engine silent and the shared ear listens to the room instead.
+ */
+type MusicChoice = MusicKind | 'strudel' | 'mic';
 let musicChoice: MusicChoice = 'synth';
 let volume = 0.8;
 let songText = '';
 let recording: { rec: Recording; endBeat: number; endAt: number; name: string } | null = null;
 let syncIdleState: () => void = () => {};
+/** The room mic, made on first use so the page never asks for the mic unasked. */
+let micEar: D4RAudioEar | null = null;
+const live = createLiveReact();
+/** This frame's kick / snare / drop from the room, or null when the mic is not the music. */
+let liveSample: ReactSample | null = null;
+let lastTempoFollow = 0;
+/** How often the clock checks the room's tempo, ms. */
+const TEMPO_FOLLOW_MS = 2000;
 
 const view = createSceneView(canvas);
 const captureFault = mountFault(canvas);
@@ -318,6 +335,7 @@ function unlockAudioOnce(): void {
 /** Level mode: the level's song from beat 0, whatever music was on before. */
 async function startLevelSong(stillWanted: () => boolean): Promise<void> {
   if (!playing) setPlaying(true, false);
+  stopMic();
   musicChoice = 'synth';
   songText = '';
   await music.useSynth(settings.bpm, settings.track, settings.stems);
@@ -340,12 +358,15 @@ async function restoreSong(prev: SongSnapshot): Promise<void> {
   } else if (prev.choice === 'none') {
     musicChoice = 'none';
     music.useNone();
+  } else if (prev.choice === 'mic') {
+    music.useNone();
+    musicChoice = (await startMicEar()) ? 'mic' : 'none';
   } else {
     musicChoice = 'synth';
     await music.useSynth(settings.bpm, settings.track, settings.stems);
   }
   syncControls();
-  const engineKind: MusicKind = musicChoice === 'strudel' ? 'file' : musicChoice;
+  const engineKind: MusicKind = musicChoice === 'strudel' ? 'file' : musicChoice === 'mic' ? 'none' : musicChoice;
   if (playing && engineKind === music.kind() && engineKind !== 'none') await music.play(secondsFor(0));
   setStatus(prev.choice === 'file' && !file ? 'Left the level. Pick your track again in the Music tab.' : 'Left the level.');
   syncControls();
@@ -358,8 +379,13 @@ async function chooseMusic(kind: MusicChoice): Promise<void> {
     syncControls();
     return;
   }
+  if (kind !== 'mic') stopMic();
   musicChoice = kind;
-  if (kind === 'strudel') {
+  // Show the chosen source's panel now; rendering a song can take a moment.
+  syncControls();
+  if (kind === 'mic') {
+    await chooseMic();
+  } else if (kind === 'strudel') {
     music.useNone();
     songText = '';
     syncControls();
@@ -374,6 +400,53 @@ async function chooseMusic(kind: MusicChoice): Promise<void> {
     setStatus(`${TRACKS[settings.track].name} at ${settings.bpm} BPM.`);
   }
   syncControls();
+}
+
+/** Starts the room mic (asking for it the first time). False when it is blocked or missing. */
+async function startMicEar(): Promise<boolean> {
+  micEar ??= window.D4RAudio?.createEar() ?? null;
+  if (!micEar) return false;
+  live.reset();
+  lastTempoFollow = 0;
+  if (micEar.running && micEar.kind === 'mic') return true;
+  return micEar.startMic();
+}
+
+function stopMic(): void {
+  if (!micEar?.running) return;
+  micEar.stop();
+  live.reset();
+  liveSample = null;
+}
+
+/** Music "Room mic": the engine goes quiet and the dancer and camera follow the room. */
+async function chooseMic(): Promise<void> {
+  music.useNone();
+  songText = '';
+  syncControls();
+  setStatus('Asking for the microphone...');
+  const ok = await startMicEar();
+  // The user may have picked other music while the browser asked.
+  if (musicChoice !== 'mic') {
+    stopMic();
+    return;
+  }
+  if (!ok) {
+    musicChoice = 'none';
+    const why = micEar ? micEar.error : 'The sound module did not load.';
+    setStatus(why || 'The microphone is blocked. Allow it in the browser and pick Room mic again.', true);
+    return;
+  }
+  if (!playing) setPlaying(true, false);
+  setStatus('Listening to the room. The dance follows its tempo, kicks and drops move the camera.');
+}
+
+/** Every couple of seconds the clock takes the tempo the room is playing, once the ear has one. */
+function followRoom(now: number): void {
+  if (!micEar || recording || game.active() || now - lastTempoFollow < TEMPO_FOLLOW_MS) return;
+  lastTempoFollow = now;
+  const bpm = followTempo(settings.bpm, micEar.bpm, MIN_BPM, MAX_BPM);
+  if (bpm !== null) update({ bpm }, false);
 }
 
 /** Swaps the built-in song on the same beat; each song also brings its own tempo. */
@@ -397,6 +470,7 @@ async function loadSong(file: File): Promise<void> {
   setStatus('Reading the track and finding the beat...');
   try {
     const info = await music.useFile(file);
+    stopMic();
     musicChoice = 'file';
     beats = 0;
     lastBeat = -1;
@@ -496,6 +570,7 @@ const DEG = Math.PI / 180;
 
 /** Camera moves from the music at the clock's beat, or null before the song is analysed. */
 function heardMoves(clockBeats: number): ReactCamera | null {
+  if (musicChoice === 'mic') return liveSample ? reactCamera(liveSample, settings.punch) : null;
   // The clock already carries the latency fix, so the file time is the same moment.
   const fileSeconds = clockBeats * beatLength(settings.bpm) + music.beatOffset();
   const heard = ear.sample(clockBeats, fileSeconds);
@@ -506,6 +581,12 @@ function syncReactInfo(): void {
   const info = $('reactInfo');
   if (!settings.react) {
     info.textContent = 'Off: the camera punches on every beat instead.';
+    return;
+  }
+  if (musicChoice === 'mic') {
+    info.textContent = micEar?.running
+      ? 'Listening to the room: its kicks, snares and drops move the camera.'
+      : 'Room mic is off. Pick it again and allow the microphone.';
     return;
   }
   const heard = ear.summary();
@@ -771,7 +852,14 @@ function frame(now: number): void {
     lastInfo = now;
     showQuality();
   }
+  if (micEar?.running) {
+    micEar.update(now);
+    liveSample = musicChoice === 'mic' ? live.step(micEar, now / 1000) : null;
+    if (liveSample) followRoom(now);
+  }
   if (playing) beats = musicBeats() ?? beats + dt / beatLength(settings.bpm);
+  // The room's kicks pull the dance onto its beat.
+  if (playing && liveSample && micEar?.onset.BASS && !recording) beats = pullToKick(beats, true);
   // Dev only: QA scripts pin the clock to a beat so a grab shows exactly that moment.
   if (import.meta.env.DEV) {
     const pin = (window as unknown as { __dzPin?: number }).__dzPin;
@@ -1023,6 +1111,7 @@ function syncControls(): void {
   $('songWrap').classList.toggle('hidden', musicChoice !== 'file');
   $('trackWrap').classList.toggle('hidden', musicChoice !== 'synth');
   $('strudelWrap').classList.toggle('hidden', musicChoice !== 'strudel');
+  $('micWrap').classList.toggle('hidden', musicChoice !== 'mic');
   $<HTMLSelectElement>('track').value = s.track;
   $<HTMLSelectElement>('stems').value = s.stems;
   const t = TRACKS[s.track];
@@ -1161,6 +1250,68 @@ function bindMusic(): void {
   $<HTMLInputElement>('sync').addEventListener('input', (e) => update({ syncMs: Number((e.target as HTMLInputElement).value) }));
 }
 
+/** What the MIDI status line says. */
+function midiText(m: D4RMidi<MidiTarget>): string {
+  if (m.state === 'unsupported') return 'This browser has no Web MIDI. Try Chrome or Edge.';
+  if (m.state === 'denied') return 'MIDI is blocked. Allow it in the browser settings.';
+  if (m.state === 'off') return `Pads 1-${LOOKS.length} pick the looks, knobs drive the zoom, glow, ink, comic and scene.`;
+  if (m.inputs === 0) return 'Connected, but no MIDI device is plugged in.';
+  const knobs = Object.entries(m.map).map(([cc, t]) => `CC ${cc} ${MIDI_TARGET_NAMES[t]}`);
+  const next = MIDI_TARGETS.find((t) => !Object.values(m.map).includes(t));
+  const map = knobs.length ? ` Knobs: ${knobs.join(', ')}.` : '';
+  const hint = next ? ` Turn a new knob to give it ${MIDI_TARGET_NAMES[next]}.` : '';
+  const last = m.last ? ` Last: ${m.last}.` : '';
+  return `${m.inputs === 1 ? 'One device' : `${m.inputs} devices`} on.${map}${hint}${last}`;
+}
+
+/** A MIDI controller plays the picture: pads pick the looks, knobs drive zoom, glow, ink, comic and the scene. */
+function bindMidi(): void {
+  const btn = $<HTMLButtonElement>('midiConnect');
+  const forget = $<HTMLButtonElement>('midiForget');
+  const info = $('midiInfo');
+  const api = window.D4RMidi;
+  if (!api) {
+    btn.disabled = true;
+    forget.disabled = true;
+    info.textContent = 'The MIDI module did not load.';
+    return;
+  }
+  // Knobs send many values a frame; only the newest per knob is applied, once a frame.
+  const pending = new Map<MidiTarget, number>();
+  let queued = false;
+  const free = (): boolean => recording === null && !game.active();
+  const flush = (): void => {
+    queued = false;
+    if (free()) for (const [target, value] of pending) update(knobPatch(target, value, settings));
+    pending.clear();
+  };
+  const midi = api.createMidi<MidiTarget>({
+    storageKey: 'd4r_midi_dollyzoom_v1',
+    targets: MIDI_TARGETS,
+    onPad: (pad) => {
+      if (free()) update(padPatch(pad, settings));
+    },
+    onCC: (target, value) => {
+      pending.set(target, value);
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(flush);
+      }
+    },
+    onChange: (m) => {
+      info.textContent = midiText(m);
+      btn.setAttribute('aria-pressed', String(m.state === 'on'));
+      btn.textContent = m.state === 'on' ? 'MIDI on' : 'Connect MIDI';
+    },
+  });
+  info.textContent = midiText(midi);
+  btn.addEventListener('click', () => void midi.enable());
+  forget.addEventListener('click', () => {
+    midi.forget();
+    info.textContent = midiText(midi);
+  });
+}
+
 function bind(): void {
   const palette = $<HTMLSelectElement>('palette');
   palette.replaceChildren(...PALETTES.map((p, i) => new Option(p.name, String(i))));
@@ -1293,6 +1444,7 @@ function bind(): void {
   d4rUnhide?.addEventListener('click', () => { uiHidden = false; syncShellUi(); });
   bindCamera();
   bindMusic();
+  bindMidi();
   bindRangeFill(document.querySelector('.panel') ?? document.body);
   window.addEventListener('resize', layout);
   document.addEventListener('visibilitychange', () => {

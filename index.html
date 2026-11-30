@@ -310,6 +310,7 @@
                   <option value="none">No music</option>
                   <option value="synth">Built-in tracks</option>
                   <option value="strudel">Strudel code</option>
+                  <option value="mic">Room mic (live)</option>
                   <option value="file">Your own track...</option>
                 </select>
               </label>
@@ -338,6 +339,9 @@
                   (AGPL-3.0). Renders <span id="strudelBars"></span> bars that loop, using the built-in synths
                   (sine, sawtooth, supersaw, sbd, white...). <a id="sourceLink" target="_blank" rel="noopener">Source code</a>.</p>
               </div>
+              <div id="micWrap" class="stack hidden">
+                <p id="micInfo" class="hint">The dancer follows the room's tempo; kicks, snares and drops move the camera. Nothing is recorded or sent.</p>
+              </div>
               <p id="synthSection" class="hint"></p>
               <input id="musicFile" type="file" accept="audio/*" hidden />
               <div id="songWrap" class="song hidden">
@@ -351,6 +355,15 @@
               <label class="field">Volume <output id="volumeOut"></output>
                 <input id="volume" type="range" min="0" max="1" step="0.05" />
               </label>
+            </fieldset>
+
+            <fieldset data-tab="music">
+              <legend>MIDI</legend>
+              <div class="row">
+                <button id="midiConnect" class="ghost" type="button" aria-pressed="false">Connect MIDI</button>
+                <button id="midiForget" class="ghost" type="button">Forget knobs</button>
+              </div>
+              <p id="midiInfo" class="hint" aria-live="polite"></p>
             </fieldset>
 
             <fieldset data-tab="music">

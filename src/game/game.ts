@@ -13,7 +13,7 @@ import { isUnlocked, loadProgress, recordResult, saveProgress, type Progress, ty
 import { createResults } from './results';
 
 export interface SongSnapshot {
-  readonly choice: 'none' | 'synth' | 'file' | 'strudel';
+  readonly choice: 'none' | 'synth' | 'file' | 'strudel' | 'mic';
   readonly playing: boolean;
   /** The user's own song (or the rendered Strudel loop), decoded, when `choice` is 'file' or 'strudel'. */
   readonly file: FileSong | null;
