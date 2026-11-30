@@ -28,6 +28,7 @@ import { DANCER_IDS, DANCER_NAMES, isDancerId } from './scenes/person';
 import { QUALITIES, type Quality } from './settings';
 import { createGovernor } from './quality';
 import { comicOnTwos } from './post-settings';
+import { mountFault } from './fault';
 import { orbitForward, orbitPose } from './orbit';
 import { previewSize, RESOLUTIONS, type Resolution } from './backing';
 import { DIRECTOR_MODES, directedAdjust, directorAt, type DirectorMode, type DirectorShot } from './director';
@@ -115,6 +116,7 @@ let songText = '';
 let recording: { rec: Recording; endBeat: number; endAt: number; name: string } | null = null;
 
 const view = createSceneView(canvas);
+const captureFault = mountFault(canvas);
 const music = createMusicEngine();
 /** The camera's ear: the kicks, snares and drops of the music now. */
 const ear = createEar(music, () => syncReactInfo());
@@ -775,6 +777,8 @@ function frame(now: number): void {
   }
   renderAt(beats);
   game.frame(beats);
+  // Same task as the render: the canvas keeps no drawing buffer, so FAULT has to read it now.
+  captureFault();
   (window as unknown as { __dzBeat?: number }).__dzBeat = beats;
   // A song shorter than the clip loops back to its start, so the clip also ends on wall time.
   if (recording && (beats >= recording.endBeat || now >= recording.endAt)) void finishRecording();
