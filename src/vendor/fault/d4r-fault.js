@@ -1,4 +1,4 @@
-// GENERATED from dead4rat-v3/ui-kit/fault/d4r-fault.js (a2e3ac86) - DO NOT EDIT BY HAND
+// GENERATED from dead4rat-v3/ui-kit/fault/d4r-fault.js (a3d534be) - DO NOT EDIT BY HAND
 /* DEAD4RAT FAULT layer: runs the FAULT engine (fault-engine.js, MIT, JAS.BLACK) over an app's render canvas.
  * Shared by 001 Terminal Decay, 002 The Eye and 003 Dollyzoom. Plain script: works as a <script> tag and as a
  * Vite side-effect import. Needs window.FaultEngine (load fault-engine.js first).
@@ -99,6 +99,16 @@
   const resolveEl = (ref) =>
     (typeof ref === 'function' ? ref() : typeof ref === 'string' ? document.querySelector(ref) : ref) || null;
   const isNarrow = () => !!(window.matchMedia && window.matchMedia(NARROW_QUERY).matches);
+  // Active mounted instances, so shared Capture/Snap can read the live FAULT canvas automatically.
+  const INSTANCES = new Set();
+
+  function activeCanvas(source) {
+    for (const inst of INSTANCES) {
+      const c = inst.canvasFor(source);
+      if (c) return c;
+    }
+    return null;
+  }
 
   function mount(opts) {
     const options = { auto: false, before: null, ...(opts || {}) };
@@ -288,8 +298,23 @@
     }
     syncLoop();
 
+    function activeOverlay() {
+      return state.on && !broken && !destroyed && overlay && overlay.width > 0 && overlay.height > 0 ? overlay : null;
+    }
+
+    const entry = {
+      canvasFor: (src) => {
+        const cur = activeOverlay();
+        if (!cur) return null;
+        if (!src) return cur;
+        return resolveEl(options.source) === src ? cur : null;
+      },
+    };
+    INSTANCES.add(entry);
+
     function destroy() {
       destroyed = true;
+      INSTANCES.delete(entry);
       syncLoop();
       if (observer) observer.disconnect();
       window.removeEventListener('resize', renderControls);
@@ -304,13 +329,15 @@
       setEnabled: (on) => setOn(on),
       setLook,
       destroy,
+      get canvas() { return activeOverlay(); },
       get state() { return { ...state, broken, scale: SCALE_STEPS[scaleStep] }; },
     });
   }
 
   window.D4RFault = Object.freeze({
     mount,
+    activeCanvas,
     looks: Object.freeze(LOOKS.map((l) => Object.freeze({ id: l.id, name: l.name }))),
-    version: '1.0.0',
+    version: '1.1.0',
   });
 })();

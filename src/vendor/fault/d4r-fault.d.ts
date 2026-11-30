@@ -1,4 +1,4 @@
-// GENERATED from dead4rat-v3/ui-kit/fault/d4r-fault.d.ts (a39c2446) - DO NOT EDIT BY HAND
+// GENERATED from dead4rat-v3/ui-kit/fault/d4r-fault.d.ts (ecbd2864) - DO NOT EDIT BY HAND
 // Types for the DEAD4RAT FAULT layer (d4r-fault.js). The script sets window.D4RFault.
 
 export interface D4RFaultLook {
@@ -23,11 +23,15 @@ export interface D4RFaultHandle {
   setEnabled(on: boolean): void;
   setLook(id: string): void;
   destroy(): void;
+  /** The rendered FAULT overlay canvas while FAULT is on and ready, or null otherwise. */
+  readonly canvas: HTMLCanvasElement | null;
   readonly state: { on: boolean; look: string; broken: boolean; scale: number };
 }
 
 export interface D4RFaultApi {
   mount(options: D4RFaultMountOptions): D4RFaultHandle;
+  /** Returns the active FAULT canvas mounted on `source` (or any active one if omitted). */
+  activeCanvas(source?: HTMLCanvasElement | null): HTMLCanvasElement | null;
   readonly looks: readonly D4RFaultLook[];
   readonly version: string;
 }

@@ -52,6 +52,10 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .d4r-shell.is-ui-hidden .transport,
 .d4r-shell.is-ui-hidden .songbar { display: none !important; }
 .d4r-shell.is-ui-hidden .app { grid-template-columns: minmax(0, 1fr); }
+.transport, .songbar { transition: opacity 0.18s ease-out; }
+.d4r-shell.is-idle .transport,
+.d4r-shell.is-idle .songbar { opacity: 0; pointer-events: none; transition: opacity 0.85s ease-in; }
+.d4r-shell.is-idle .frame { cursor: none; }
 
 /* ---- Stage: picture, transport --------------------------------------------------------- */
 .stage {

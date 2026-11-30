@@ -12,7 +12,8 @@ import { SOURCE_URL } from './ui/strudel-panel';
 import { setMocapBpm } from './mocap';
 import { beatLength, bpmFromTaps, stepBeats, swingAt, trainZAt, vertigoAt, MAX_BPM, MIN_BPM, STOP_MOTION_FPS } from './timeline';
 import { loadSettings, sanitize, saveSettings, type Motion, type Settings } from './settings';
-import { downloadBlob, startRecording, type Recording } from './recorder';
+import { downloadBlob, snapshotCanvas, startRecording, type Recording } from './recorder';
+import './vendor/d4r-idle.js';
 import { noirEchoAt, punchAt, rollAt, shiftFrustum, zoomFrustum } from './lens-fx';
 import { NEUTRAL_ADJUST, adjustFraming, blendFraming, highAngleView, vertigoFraming, type CameraAdjust } from './camera-adjust';
 import { attachCameraControls, type DragMode } from './camera-controls';
@@ -114,6 +115,7 @@ let musicChoice: MusicChoice = 'synth';
 let volume = 0.8;
 let songText = '';
 let recording: { rec: Recording; endBeat: number; endAt: number; name: string } | null = null;
+let syncIdleState: () => void = () => {};
 
 const view = createSceneView(canvas);
 const captureFault = mountFault(canvas);
@@ -779,6 +781,7 @@ function frame(now: number): void {
   game.frame(beats);
   // Same task as the render: the canvas keeps no drawing buffer, so FAULT has to read it now.
   captureFault();
+  recording?.rec.pushFrame();
   (window as unknown as { __dzBeat?: number }).__dzBeat = beats;
   // A song shorter than the clip loops back to its start, so the clip also ends on wall time.
   if (recording && (beats >= recording.endBeat || now >= recording.endAt)) void finishRecording();
@@ -803,6 +806,7 @@ function setLocked(locked: boolean): void {
   if (!locked) lockCameraSliders();
   // Recording renders at full size, whatever the governor picked for live preview.
   gov.setRecording(locked);
+  syncIdleState();
   layout();
 }
 
@@ -868,6 +872,7 @@ function setPlaying(next: boolean, withMusic = true): void {
   } else if (withMusic) {
     void playMusicAt(beats);
   }
+  syncIdleState();
   syncControls();
 }
 
@@ -1253,19 +1258,33 @@ function bind(): void {
   const d4rUnhide = document.getElementById('d4rUnhide');
   let panelOpen = true;
   let uiHidden = false;
+  const syncIdle = () => {
+    idleWatcher?.setEnabled(playing && !uiHidden && !panelOpen && !recording);
+  };
+  syncIdleState = syncIdle;
+  const idleWatcher = window.D4RIdle?.createIdleWatcher({
+    delayMs: 4000,
+    enabled: false,
+    keep: ['.d4r-topbar', '.transport', '.songbar', '.panel'],
+    onChange: (isIdle) => d4rShell?.classList.toggle('is-idle', isIdle),
+  });
   const syncShellUi = () => {
     appMain?.classList.toggle('panel-hidden', !panelOpen);
     topPanel?.setAttribute('aria-pressed', String(panelOpen));
     d4rShell?.classList.toggle('is-ui-hidden', uiHidden);
     d4rUnhide?.classList.toggle('hidden', !uiHidden);
+    syncIdle();
     layout();
   };
   const takeSnapshot = () => {
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      downloadBlob(blob, `d4r-003-dollyzoom-${settings.scene}-${settings.aspect.replace(':', 'x')}.png`);
-      setStatus('Snapshot saved.');
-    }, 'image/png');
+    renderAt(beats);
+    captureFault();
+    void snapshotCanvas(
+      canvas,
+      `d4r-003-dollyzoom-${settings.scene}-${settings.aspect.replace(':', 'x')}.png`,
+    ).then((ok) => {
+      if (ok) setStatus('Snapshot saved.');
+    });
   };
   document.getElementById('topRec')?.addEventListener('click', () => void startRecord());
   document.getElementById('topSnap')?.addEventListener('click', takeSnapshot);
