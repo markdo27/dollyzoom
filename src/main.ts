@@ -9,7 +9,7 @@ import { glbName } from './gltf-export';
 import { SCENES, SCENE_IDS, type SceneDef, type SceneId } from './scenes';
 import { createSongBar } from './song-bar';
 import { SOURCE_URL } from './ui/strudel-panel';
-import { setMocapBpm } from './mocap';
+import { isMocapStyle, setMocapBpm } from './mocap';
 import { beatLength, bpmFromTaps, stepBeats, swingAt, trainZAt, vertigoAt, MAX_BPM, MIN_BPM, STOP_MOTION_FPS } from './timeline';
 import { loadSettings, sanitize, saveSettings, type Motion, type Settings } from './settings';
 import { downloadBlob, snapshotCanvas, startRecording, type Recording } from './recorder';
@@ -30,7 +30,8 @@ import { TRACKS, TRACK_IDS, isStems, isTrackId, type TrackId, type TrackSection 
 import { sectionAt } from './audio/sections';
 import { DANCE_STYLES, travelAt, type DanceStyle } from './dance';
 import { routePoint } from './route';
-import { performerAt, type Performer } from './performer';
+import { performerAt, songPerformerAt, type Performer } from './performer';
+import type { SongChoreoResult } from './dance-song';
 import { ACT_TITLES, storyAt, storyPaletteEvery, storyPunchAt } from './story';
 import { DANCER_IDS, DANCER_NAMES, isDancerId } from './scenes/person';
 import { QUALITIES, type Quality } from './settings';
@@ -229,8 +230,8 @@ function directorShot(b: number): DirectorShot | null {
 }
 
 /** Smooth (unpulsed) point along the dancer's route that the camera tracks like a Steadicam. */
-function trackedSubject(def: SceneDef, b: number, style: DanceStyle): readonly [number, number, number] {
-  const pt = routePoint(def.route, travelAt(b, false, style));
+function trackedSubject(def: SceneDef, b: number, style: DanceStyle, stationary = false): readonly [number, number, number] {
+  const pt = routePoint(def.route, stationary ? 0 : travelAt(b, false, style));
   return [pt.x, def.vertigo.subject[1], pt.z];
 }
 
@@ -291,6 +292,10 @@ function update(patch: Partial<Settings>, persist = true): void {
     layout();
   }
   if (settings.director !== before.director) lastDirectorUi = 0;
+  if (settings.songDance !== before.songDance || settings.danceStyle !== before.danceStyle) {
+    lastDanceUi = 0;
+    lastDanceText = '';
+  }
   syncControls();
 }
 
@@ -647,11 +652,25 @@ function renderAt(clockBeats: number): void {
         ? stepBeats(b, settings.bpm, STOP_MOTION_FPS)
         : b;
 
-  // Lead dancer travels the route in every mode; in Story mode a shadow partner hunts and joins a duet.
+  // Lead dancer follows the song's sections (or the picked style's own loop when off / mocap).
+  const song = shownSong();
   const style = settings.danceStyle;
+  const songChoreoOn = settings.songDance && !isMocapStyle(style);
   setMocapBpm(settings.bpm);
-  const leadP = performerAt(setBeats, def.route, 0, style);
-  const followerP = story && settings.partner ? performerAt(Math.max(0, setBeats - story.lag), def.route, def.followerLane, style) : null;
+  let leadP: Performer;
+  let followerP: Performer | null;
+  if (songChoreoOn) {
+    const leadSong = songPerformerAt(setBeats, def.route, 0, style, song);
+    leadP = leadSong;
+    followerP =
+      story && settings.partner
+        ? songPerformerAt(Math.max(0, setBeats - story.lag), def.route, def.followerLane, style, song)
+        : null;
+    showDanceChoreo(leadSong.choreo, song !== null);
+  } else {
+    leadP = performerAt(setBeats, def.route, 0, style);
+    followerP = story && settings.partner ? performerAt(Math.max(0, setBeats - story.lag), def.route, def.followerLane, style) : null;
+  }
 
   // The director moves in units of the frame on screen: the wide set, the dancer close-up, or Story's blend.
   const closeHH = aspect >= 1 ? 1.7 : 2.3;
@@ -664,7 +683,7 @@ function renderAt(clockBeats: number): void {
   const adj = dir ? directedAdjust(camera(), dir.pose, moveScale, Boolean(def.highAngle)) : camera();
   if (dir) showDirector(adj, dir);
   const wideF = adjustFraming(swView.framing, adj);
-  const track = trackedSubject(def, b, style);
+  const track = trackedSubject(def, b, style, songChoreoOn);
   let f = wideF;
   let minFov = settings.minFov;
   let maxFov = settings.maxFov;
@@ -822,7 +841,6 @@ function renderAt(clockBeats: number): void {
   }
 
   // Song structure strip for the built-in track or a Strudel song with a form.
-  const song = shownSong();
   if (song) {
     const at = sectionAt(song.sections, song.beats, clockBeats);
     songBar.show(song.key, song.sections, song.beats);
@@ -1029,6 +1047,21 @@ function showDirector(cam: CameraAdjust, dir: DirectorShot): void {
   }
 }
 
+let lastDanceUi = 0;
+let lastDanceText = '';
+
+function showDanceChoreo(c: SongChoreoResult, hasSongSections: boolean): void {
+  const now = performance.now();
+  if (now - lastDanceUi < DIRECTOR_UI_MS) return;
+  lastDanceUi = now;
+  const prefix = hasSongSections ? 'Now dancing' : '32-bar flow';
+  const text = `${prefix}: ${c.sectionName} · ${c.moveName}.`;
+  if (text !== lastDanceText) {
+    lastDanceText = text;
+    $('danceInfo').textContent = text;
+  }
+}
+
 /** While the director drives (or a clip records), the camera sliders follow along and take no input. */
 function lockCameraSliders(): void {
   const off = settings.director !== 'off' || recording !== null;
@@ -1105,6 +1138,16 @@ function syncControls(): void {
   $('moverLabel').textContent = def.mover?.label ?? '';
   $<HTMLSelectElement>('scene').value = s.scene;
   $<HTMLSelectElement>('danceStyle').value = s.danceStyle;
+  $<HTMLInputElement>('songDance').checked = s.songDance;
+  if (!s.songDance) {
+    lastDanceText = '';
+    $('danceInfo').textContent = 'Off: repeats one 8-bar routine of the selected style.';
+  } else if (isMocapStyle(s.danceStyle)) {
+    lastDanceText = '';
+    $('danceInfo').textContent = 'Mocap medleys play their captured clips; pick another style to follow the song.';
+  } else {
+    lastDanceUi = 0;
+  }
   $<HTMLSelectElement>('dancer').value = s.dancer;
   $<HTMLSelectElement>('resolution').value = s.resolution;
   $<HTMLSelectElement>('quality').value = s.quality;
@@ -1394,6 +1437,9 @@ function bind(): void {
   $<HTMLSelectElement>('scene').addEventListener('change', (e) => update({ scene: (e.target as HTMLSelectElement).value as SceneId }));
   $<HTMLSelectElement>('danceStyle').addEventListener('change', (e) =>
     update({ danceStyle: (e.target as HTMLSelectElement).value as DanceStyle }),
+  );
+  $<HTMLInputElement>('songDance').addEventListener('change', (e) =>
+    update({ songDance: (e.target as HTMLInputElement).checked }),
   );
   palette.addEventListener('change', () => update({ palette: Number(palette.value) }));
   $('lookGrid').replaceChildren(

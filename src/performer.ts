@@ -2,6 +2,7 @@
 // stands, plus the leg solver that reaches those feet. Pure numbers; src/scenes/person.ts applies
 // them to the rig and src/scene.ts puts the figure in the set.
 import { danceAt, faceAnchorAt, faceAt, stepAt, travelAt, turnAt, type DancePose, type DanceStyle } from './dance';
+import { songChoreoAt, type SongChoreoResult, type SongLayout } from './dance-song';
 import { isMocapStyle, mocapAt, MOCAP_PELVIS_POS } from './mocap';
 import { laneOffset, lerpAngle, routePoint, type Route } from './route';
 import { isRaveStyle, raveFootAt } from './dance-techno';
@@ -102,6 +103,37 @@ export function performerAt(beats: number, route: Route, lane = 0, style: DanceS
       out: out.right,
       lift: leftPlanted ? lift : 0,
     },
+  };
+}
+
+export interface SongPerformer extends Performer {
+  readonly choreo: SongChoreoResult;
+}
+
+/**
+ * Song-structured performer: stays grounded on the spot facing the audience while dancing a
+ * multi-move choreography matched to the song's sections (intro, build, main, break, outro...).
+ */
+export function songPerformerAt(
+  beats: number,
+  route: Route,
+  lane = 0,
+  style: DanceStyle = 'techno',
+  layout: SongLayout | null = null,
+): SongPerformer {
+  const b = Number.isFinite(beats) ? Math.max(0, beats) : 0;
+  const at = routePoint(route, 0);
+  const spot = laneOffset(at, lane);
+  const choreo = songChoreoAt(b, layout, style);
+  const yaw = lerpAngle(at.heading, 0, 1) + choreo.yaw;
+  return {
+    x: spot.x,
+    z: spot.z,
+    yaw,
+    pose: choreo.pose,
+    left: choreo.left,
+    right: choreo.right,
+    choreo,
   };
 }
 

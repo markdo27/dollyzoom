@@ -26,6 +26,8 @@ export interface Settings {
   readonly motion: Motion;
   /** Choreography vibe for the travelling dancer. */
   readonly danceStyle: DanceStyle;
+  /** Adapt dance moves to the song's sections (intro, build, main, break, outro) with smooth flow. */
+  readonly songDance: boolean;
   /** Which dancer model performs. */
   readonly dancer: DancerId;
   /** Beats per vertigo push and pull. */
@@ -119,6 +121,7 @@ function sanitizeHighAngle(raw: unknown): Record<SceneId, boolean> {
 export const DEFAULT_SETTINGS: Settings = {
   motion: 'swing',
   danceStyle: 'cool',
+  songDance: true,
   dancer: DEFAULT_DANCER,
   vertigoBeats: 8,
   rollDeg: 25,
@@ -175,6 +178,7 @@ export function sanitize(raw: unknown): Settings {
   return {
     motion: oneOf(r.motion, MOTIONS, d.motion),
     danceStyle: oneOf(r.danceStyle, DANCE_STYLE_IDS, d.danceStyle),
+    songDance: typeof r.songDance === 'boolean' ? r.songDance : d.songDance,
     dancer: oneOf(r.dancer, DANCER_IDS, d.dancer),
     vertigoBeats: Math.round(num(r.vertigoBeats, 4, 32, d.vertigoBeats) / 2) * 2,
     rollDeg: Math.round(num(r.rollDeg, 0, MAX_ROLL_DEG, d.rollDeg)),
