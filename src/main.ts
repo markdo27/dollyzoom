@@ -10,6 +10,7 @@ import { SCENES, SCENE_IDS, type SceneDef, type SceneId } from './scenes';
 import { createSongBar } from './song-bar';
 import { SOURCE_URL } from './ui/strudel-panel';
 import { isMocapStyle, setMocapBpm } from './mocap';
+import { songTravelSteady, loadSongMoves } from './mocap-song';
 import { beatLength, bpmFromTaps, stepBeats, swingAt, trainZAt, vertigoAt, MAX_BPM, MIN_BPM, STOP_MOTION_FPS } from './timeline';
 import { loadSettings, sanitize, saveSettings, type Motion, type Settings } from './settings';
 import { downloadBlob, snapshotCanvas, startRecording, type Recording } from './recorder';
@@ -29,7 +30,7 @@ import { reactCamera, type ReactCamera, type ReactSample } from './audio/react-a
 import { TRACKS, TRACK_IDS, isStems, isTrackId, type TrackId, type TrackSection } from './audio/tracks';
 import { sectionAt } from './audio/sections';
 import { DANCE_STYLES, travelAt, type DanceStyle } from './dance';
-import { routePoint } from './route';
+import { lerpAngle, routePoint } from './route';
 import { performerAt, songPerformerAt, type Performer } from './performer';
 import type { SongChoreoResult } from './dance-song';
 import { ACT_TITLES, storyAt, storyPaletteEvery, storyPunchAt } from './story';
@@ -232,7 +233,12 @@ function directorShot(b: number): DirectorShot | null {
 /** Smooth (unpulsed) point along the dancer's route that the camera tracks like a Steadicam. */
 function trackedSubject(def: SceneDef, b: number, style: DanceStyle, stationary = false): readonly [number, number, number] {
   const pt = routePoint(def.route, stationary ? 0 : travelAt(b, false, style));
-  return [pt.x, def.vertigo.subject[1], pt.z];
+  if (!stationary) return [pt.x, def.vertigo.subject[1], pt.z];
+  // The song dance travels round its spot in the captured sections: follow it, steadied.
+  const [ox, oz] = songTravelSteady(b, shownSong(), style);
+  const base = lerpAngle(pt.heading, 0, 1);
+  const c = Math.cos(base), s = Math.sin(base);
+  return [pt.x + ox * c + oz * s, def.vertigo.subject[1], pt.z - ox * s + oz * c];
 }
 
 /** Story keeps the wide frame on the dancer, with the chest this far down from the scene's own height. */
@@ -657,6 +663,7 @@ function renderAt(clockBeats: number): void {
   const style = settings.danceStyle;
   const songChoreoOn = settings.songDance && !isMocapStyle(style);
   setMocapBpm(settings.bpm);
+  if (songChoreoOn) loadSongMoves();
   let leadP: Performer;
   let followerP: Performer | null;
   if (songChoreoOn) {
@@ -666,7 +673,7 @@ function renderAt(clockBeats: number): void {
       story && settings.partner
         ? songPerformerAt(Math.max(0, setBeats - story.lag), def.route, def.followerLane, style, song)
         : null;
-    showDanceChoreo(leadSong.choreo, song !== null);
+    showDanceChoreo(leadSong.choreo, song !== null, leadSong.move);
   } else {
     leadP = performerAt(setBeats, def.route, 0, style);
     followerP = story && settings.partner ? performerAt(Math.max(0, setBeats - story.lag), def.route, def.followerLane, style) : null;
@@ -1050,12 +1057,12 @@ function showDirector(cam: CameraAdjust, dir: DirectorShot): void {
 let lastDanceUi = 0;
 let lastDanceText = '';
 
-function showDanceChoreo(c: SongChoreoResult, hasSongSections: boolean): void {
+function showDanceChoreo(c: SongChoreoResult, hasSongSections: boolean, clip: string | null): void {
   const now = performance.now();
   if (now - lastDanceUi < DIRECTOR_UI_MS) return;
   lastDanceUi = now;
   const prefix = hasSongSections ? 'Now dancing' : '32-bar flow';
-  const text = `${prefix}: ${c.sectionName} · ${c.moveName}.`;
+  const text = `${prefix}: ${c.sectionName} · ${clip ?? c.moveName}.`;
   if (text !== lastDanceText) {
     lastDanceText = text;
     $('danceInfo').textContent = text;

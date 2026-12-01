@@ -4,6 +4,7 @@
 import { danceAt, faceAnchorAt, faceAt, stepAt, travelAt, turnAt, type DancePose, type DanceStyle } from './dance';
 import { songChoreoAt, type SongChoreoResult, type SongLayout } from './dance-song';
 import { isMocapStyle, mocapAt, MOCAP_PELVIS_POS } from './mocap';
+import { songMocapAt } from './mocap-song';
 import { laneOffset, lerpAngle, routePoint, type Route } from './route';
 import { isRaveStyle, raveFootAt } from './dance-techno';
 
@@ -39,6 +40,8 @@ export interface Performer {
   readonly right: FootTarget;
   /** A captured pose from src/mocap.ts that replaces the procedural joints, when one is playing. */
   readonly mocap?: Float32Array;
+  /** How much of the figure `mocap` drives, 0..1; missing means all of it. */
+  readonly mocapMix?: number;
 }
 
 /**
@@ -108,11 +111,14 @@ export function performerAt(beats: number, route: Route, lane = 0, style: DanceS
 
 export interface SongPerformer extends Performer {
   readonly choreo: SongChoreoResult;
+  /** Name of the captured clip on show, or null while an authored move leads. */
+  readonly move: string | null;
 }
 
 /**
- * Song-structured performer: stays grounded on the spot facing the audience while dancing a
- * multi-move choreography matched to the song's sections (intro, build, main, break, outro...).
+ * Song-structured performer. The intro, builds and outro dance authored moves on the spot facing
+ * the audience; the verses, mains and bridges dance captured clips (src/mocap-song.ts) that travel
+ * around the spot and drift back home, crossfading with the authored moves at the seams.
  */
 export function songPerformerAt(
   beats: number,
@@ -125,16 +131,16 @@ export function songPerformerAt(
   const at = routePoint(route, 0);
   const spot = laneOffset(at, lane);
   const choreo = songChoreoAt(b, layout, style);
-  const yaw = lerpAngle(at.heading, 0, 1) + choreo.yaw;
-  return {
-    x: spot.x,
-    z: spot.z,
-    yaw,
-    pose: choreo.pose,
-    left: choreo.left,
-    right: choreo.right,
-    choreo,
-  };
+  const base = lerpAngle(at.heading, 0, 1);
+  const m = songMocapAt(b, layout, style);
+  const mix = m ? m.mix : 0;
+  // The travel is in the figure's axes: turn it with the figure's base facing.
+  const dx = m ? m.x * Math.cos(base) + m.z * Math.sin(base) : 0;
+  const dz = m ? -m.x * Math.sin(base) + m.z * Math.cos(base) : 0;
+  const yaw = base + choreo.yaw * (1 - mix) + (m ? m.yaw : 0);
+  const shared = { x: spot.x + dx, z: spot.z + dz, yaw, left: choreo.left, right: choreo.right, choreo, move: m?.name ?? null };
+  if (!m || !m.pose || mix <= 0) return { ...shared, pose: choreo.pose };
+  return { ...shared, pose: { ...choreo.pose, hop: choreo.pose.hop * (1 - mix) }, mocap: m.pose, mocapMix: mix };
 }
 
 export interface LegSolve {

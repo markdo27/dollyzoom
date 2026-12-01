@@ -84,7 +84,7 @@ export const DEFAULT_SONG_LAYOUT: SongLayout = {
 const TAU = Math.PI * 2;
 const wrap = (x: number, period: number): number => ((x % period) + period) % period;
 /** C2-smooth easing (zero first and second derivative at both ends) for invisible move blends. */
-const smoother = (t: number): number => {
+export const smoother = (t: number): number => {
   const k = clamp01(t);
   return k * k * k * (k * (6 * k - 15) + 10);
 };
@@ -1071,7 +1071,7 @@ let cachedBeats = -1;
 let cachedStyle: DanceStyle | null = null;
 let cachedPlan: { readonly segments: readonly ChoreoSegment[]; readonly beats: number } | null = null;
 
-function planFor(layout: SongLayout | null, style: DanceStyle): { readonly segments: readonly ChoreoSegment[]; readonly beats: number } {
+export function songPlan(layout: SongLayout | null, style: DanceStyle): { readonly segments: readonly ChoreoSegment[]; readonly beats: number } {
   const secs = layout ? layout.sections : null;
   const beats = layout ? layout.beats : -1;
   if (cachedPlan && cachedSections === secs && cachedBeats === beats && cachedStyle === style) return cachedPlan;
@@ -1092,7 +1092,7 @@ export function songChoreoAt(
   style: DanceStyle = 'techno',
 ): SongChoreoResult {
   const b = Number.isFinite(beats) ? Math.max(0, beats) : 0;
-  const { segments, beats: loopBeats } = planFor(layout, style);
+  const { segments, beats: loopBeats } = songPlan(layout, style);
   const local = wrap(b, loopBeats);
   let i = segments.findIndex((s) => local >= s.start && local < s.end);
   if (i < 0) i = 0;

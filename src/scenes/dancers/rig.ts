@@ -177,7 +177,36 @@ function poseMocap(sk: Skeleton, p: Performer, q: Float32Array, groundY: number)
 
 /** Poses the shared joints exactly as the original figure did and returns the leg solution. */
 export function poseSkeleton(sk: Skeleton, p: Performer, groundY: number): Stance {
-  if (p.mocap) return poseMocap(sk, p, p.mocap, groundY);
+  const mix = p.mocapMix ?? 1;
+  if (p.mocap && mix >= 1) return poseMocap(sk, p, p.mocap, groundY);
+  const stance = poseAuthored(sk, p, groundY);
+  if (!p.mocap || mix <= 0) return stance;
+  return blendMocap(sk, p.mocap, mix, stance);
+}
+
+const MIX_Q = new THREE.Quaternion();
+
+/** Pulls the authored pose toward a captured one by `mix`, for the seams between the two. */
+function blendMocap(sk: Skeleton, q: Float32Array, mix: number, stance: Stance): Stance {
+  const order = mocapOrder(sk);
+  for (let j = 0; j < order.length; j++) {
+    MIX_Q.set(q[j * 4], q[j * 4 + 1], q[j * 4 + 2], q[j * 4 + 3]);
+    order[j].quaternion.slerp(MIX_Q, mix);
+  }
+  const [left, right] = sk.limbs;
+  left.hip.rotation.z *= 1 - mix;
+  right.hip.rotation.z *= 1 - mix;
+  const px = q[MOCAP_PELVIS_POS], py = q[MOCAP_PELVIS_POS + 1], pz = q[MOCAP_PELVIS_POS + 2];
+  sk.pelvis.position.lerp(MIX_V.set(px, py, pz), mix);
+  sk.shadow.position.x *= 1 - mix;
+  sk.shadow.position.z *= 1 - mix;
+  const hipHeight = stance.hipHeight + (py - ANKLE_Y - stance.hipHeight) * mix;
+  return { hipHeight, left: legFrom(left), right: legFrom(right) };
+}
+
+const MIX_V = new THREE.Vector3();
+
+function poseAuthored(sk: Skeleton, p: Performer, groundY: number): Stance {
   sk.shadow.position.set(0, sk.shadow.position.y, 0);
   const stance = stanceOf(p, THIGH, SHIN);
   sk.root.position.set(p.x, groundY, p.z);

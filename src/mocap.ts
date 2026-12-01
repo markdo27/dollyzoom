@@ -80,6 +80,10 @@ export function setMocapBpm(bpm: number): void {
   if (Number.isFinite(bpm) && bpm > 0) songBpm = bpm;
 }
 
+export function mocapBpm(): number {
+  return songBpm;
+}
+
 function int16(b64: string): Int16Array {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
@@ -156,7 +160,7 @@ export function mocapReady(style: MocapStyle): boolean {
   return clips.has(style);
 }
 
-const duration = (c: MocapClip): number => c.frames / c.fps;
+export const duration = (c: MocapClip): number => c.frames / c.fps;
 
 /** Playback rate of clip `c` at time scale `k`: 1 means it plays at the speed it was danced. */
 const rate = (c: MocapClip, k: number): number => (k * c.beat * songBpm) / 60;
@@ -170,7 +174,7 @@ export function timeScale(c: MocapClip): number {
 }
 
 /** Whole clip beats after the downbeat that a long clip can play. */
-const usableBeats = (c: MocapClip): number =>
+export const usableBeats = (c: MocapClip): number =>
   c.beats ? c.beats.length - 1 : Math.floor((duration(c) - c.phase) / c.beat);
 
 /** Clip seconds at clip beat `beat` (0 = its first downbeat), following the beat map if it has one. */
@@ -222,14 +226,14 @@ function normalise(q: Float32Array, i: number): void {
 }
 
 /** nlerp of quaternion `b[ib]` into `a[ia]`, taking the short way round. */
-function mixQuat(out: Float32Array, io: number, a: Float32Array, ia: number, b: Float32Array, ib: number, t: number): void {
+export function mixQuat(out: Float32Array, io: number, a: Float32Array, ia: number, b: Float32Array, ib: number, t: number): void {
   const dot = a[ia] * b[ib] + a[ia + 1] * b[ib + 1] + a[ia + 2] * b[ib + 2] + a[ia + 3] * b[ib + 3];
   const s = dot < 0 ? -t : t;
   for (let k = 0; k < 4; k++) out[io + k] = a[ia + k] * (1 - t) + b[ib + k] * s;
   normalise(out, io);
 }
 
-function sample(c: MocapClip, t: number, out: Float32Array): void {
+export function sample(c: MocapClip, t: number, out: Float32Array): void {
   const f = Math.max(0, t * c.fps);
   const f0 = Math.min(c.frames - 1, Math.floor(f));
   const f1 = c.loop ? (f0 + 1) % c.frames : Math.min(c.frames - 1, f0 + 1);
@@ -239,7 +243,7 @@ function sample(c: MocapClip, t: number, out: Float32Array): void {
 }
 
 /** Blends pose `b` into `a` by `t` (nlerp per joint, lerp for the pelvis position). */
-function blendInto(a: Float32Array, b: Float32Array, t: number): void {
+export function blendInto(a: Float32Array, b: Float32Array, t: number): void {
   for (let j = 0; j < JOINTS; j++) mixQuat(a, j * 4, a, j * 4, b, j * 4, t);
   for (let k = 0; k < 3; k++) a[MOCAP_PELVIS_POS + k] = a[MOCAP_PELVIS_POS + k] * (1 - t) + b[MOCAP_PELVIS_POS + k] * t;
 }
