@@ -1,3 +1,7 @@
+import { createLink } from './conductor/link';
+import { score } from './conductor/score';
+import { createEditor } from './conductor/editor';
+import { eventBeat } from './conductor/patch';
 import './vendor/d4r-tokens.css';
 import './vendor/d4r-shell.css';
 import './style.css';
@@ -108,6 +112,37 @@ const HERO_CLOSE = 1;
 const HERO_WIDEN = 1.15;
 /** The clock counts beats; with music on it is read from the music position instead of the frame timer. */
 let beats = 0;
+let city: ReturnType<typeof createLink> | undefined;
+let cutBeat = -Infinity;
+let previousCityBeat = 0;
+let trackedBeat = -Infinity;
+const currentPatch = createEditor($('conductor'), storage, () => { trackedBeat = cutBeat = -Infinity; });
+function cleanCity() {
+  trackedBeat = -Infinity;
+  city?.close();
+  city = undefined;
+  cutBeat = -Infinity;
+  $('cityPanel').hidden = true;
+  $('citySet').setAttribute('aria-expanded', 'false');
+  $<HTMLInputElement>('armEye').checked = false;
+}
+function cityFrame(beat: number, aspect: number) {
+  if (!city || game.active()) return undefined;
+  if (beat < previousCityBeat) trackedBeat = cutBeat = -Infinity;
+  previousCityBeat = beat;
+  const armed = $<HTMLInputElement>('armEye');
+  if (city.tick(beat, settings.bpm) && armed.checked && !recording) {
+    trackedBeat = Math.floor(beat) + 1;
+    armed.checked = false;
+  }
+  const {routes,memory} = currentPatch();
+  const cut = Math.max(cutBeat,eventBeat(routes.cut,beat,trackedBeat));
+  const punch = eventBeat(routes.punch,beat,trackedBeat);
+  const cue = score(beat, cut);
+  const text = [cue.phase, Math.floor(cue.b)+1+'/64', city.eyeLive?'EYE LIVE':'DEMO', city.decayLive?'001 LIVE':'GYROID', Math.max(cut,punch)>beat?'QUEUED':''].filter(Boolean).join(' · ');
+  if ($('cityStatus').textContent !== text) $('cityStatus').textContent = text;
+  return { beat, aspect, cut, punch, routes, memory, link: city };
+}
 let lastFrame = performance.now();
 let lastBeat = -1;
 let lastMix = 0;
@@ -284,6 +319,7 @@ const errorText = (err: unknown, fallback: string): string => (err instanceof Er
 function update(patch: Partial<Settings>, persist = true): void {
   const before = settings;
   settings = sanitize({ ...settings, ...patch });
+  if (city && settings.scene !== 'benthanh') cleanCity();
   if (storage && persist) saveSettings(storage, settings);
   if (settings.scene !== before.scene) view.setScene(scene());
   if (settings.aspect !== before.aspect || settings.resolution !== before.resolution) layout();
@@ -831,6 +867,7 @@ function renderAt(clockBeats: number): void {
     selectiveColor,
     aimZ: f.centre[2],
     beats: setBeats,
+    performance: cityFrame(clockBeats, aspect),
     post: story ? { ...settings.post, trails: settings.post.trails * STORY_TRAILS } : settings.post,
   });
 
@@ -1381,6 +1418,33 @@ function bindMidi(): void {
 }
 
 function bind(): void {
+  $('citySet').addEventListener('click', () => {
+    if (recording || game.active()) return;
+    if (city) { cleanCity(); return; }
+    if (playing) setPlaying(false);
+    seekTo(0);
+    update({scene:'benthanh', dancer:'rat', danceStyle:'rat', motion:'swing', songDance:false,
+      palette:PALETTES.findIndex(p=>p.id==='noir-red'), paletteEvery:0, director:'off', highAngle:{...settings.highAngle,benthanh:false}}, false);
+    city = createLink();
+    $('cityPanel').hidden = false;
+    $('citySet').setAttribute('aria-expanded','true');
+    $<HTMLAnchorElement>('eyeFeed').href = '/theeye/?conductor='+city.id;
+    $<HTMLAnchorElement>('decayFeed').href = '/?conductor='+city.id;
+    setPlaying(true);
+  });
+  $('cityCut').onclick = () => { if (city && !recording) cutBeat = Math.floor(beats)+1; };
+  $('cityClean').onclick = () => { if (!recording) cleanCity(); };
+  const jump = $<HTMLSelectElement>('cityCue');
+  jump.onchange = () => {
+    if (city && !recording && jump.value !== '') {
+      trackedBeat = cutBeat = -Infinity;
+      seekTo(Number(jump.value));
+    }
+    jump.value = '';
+  };
+  $('cityLag').oninput = () => {
+    $('lagValue').textContent = $<HTMLInputElement>('cityLag').value+' beat';
+  };
   const palette = $<HTMLSelectElement>('palette');
   palette.replaceChildren(...PALETTES.map((p, i) => new Option(p.name, String(i))));
   $<HTMLSelectElement>('scene').replaceChildren(...SCENE_IDS.map((id) => new Option(SCENES[id].name, id)));

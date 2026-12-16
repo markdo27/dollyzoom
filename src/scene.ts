@@ -7,6 +7,7 @@ import type { BuiltPart } from './builder';
 import type { SceneDef } from './scenes';
 import { DEFAULT_DANCER, buildPerson, type DancerId, type PersonRig } from './scenes/person';
 import { createSignage, type Signage } from './signage';
+import { createStage, type PerformanceFrame } from './conductor/stage';
 import type { Performer } from './performer';
 import { createPostChain, postActive } from './post';
 import type { PostSettings } from './post-settings';
@@ -47,6 +48,7 @@ export interface LensFrame {
   readonly aimZ?: number;
   /** Beat clock for atmospheric light pulses and rain fall. */
   readonly beats?: number;
+  readonly performance?: PerformanceFrame;
   /** Post Process tab values (grade, bloom, fog, ink). */
   readonly post?: PostSettings;
   /** Story orbit: the camera turns about +y by this, radians (see src/orbit.ts). */
@@ -114,6 +116,7 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const post = createPostChain(renderer);
   const scene = new THREE.Scene();
+  let performanceStage: ReturnType<typeof createStage> | undefined;
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000);
   const background = new THREE.Color();
   scene.background = background;
@@ -179,6 +182,8 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
     stage?.dispose();
     stage = null;
     signage?.dispose();
+    performanceStage?.dispose();
+    performanceStage = undefined;
     signage = null;
     roots = [];
     parts = [];
@@ -290,6 +295,14 @@ export function createSceneView(canvas: HTMLCanvasElement): SceneView {
       camera.quaternion.multiply(rollTurn.setFromAxisAngle(VIEW_AXIS, fx.roll ?? 0));
       camera.projectionMatrix.makePerspective(f.left, f.right, f.top, f.bottom, pose.near, pose.far);
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      if (fx.performance) {
+        performanceStage ??= createStage(scene);
+        performanceStage.update(camera, leadSpot, fx.performance);
+      } else if (performanceStage) {
+        performanceStage.dispose();
+        performanceStage = undefined;
+      }
+
 
       const noir = fx.noir ?? 0;
       if (Math.abs(noir - filmApplied) > 0.001) {

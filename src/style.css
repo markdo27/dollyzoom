@@ -960,3 +960,7 @@ details.more > summary { min-height: 24px; }
 .help li + li { margin-top: 4px; }
 .help-foot { margin: 14px 0 0 !important; padding-top: 12px; border-top: 1px solid var(--line-2); color: var(--muted); font-size: 12px; }
 .help-foot a { color: var(--text); }
+#cityPanel:not([hidden]) { display:grid; gap:14px; border-block:1px solid var(--muted); padding:14px 0; }
+#cityPanel a, #cityPanel small, #cityStatus { font:11px/1.5 var(--font-mono); color:var(--text-2); }
+#cityPanel a { color:var(--text); }
+#citySet[aria-expanded=true] { background:var(--text); color:var(--bg,#111); }

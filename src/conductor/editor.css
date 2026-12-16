@@ -1,0 +1,127 @@
+#conductor {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.patch-head,
+.patch-actions,
+#cBoard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.patch-head strong {
+  font-size: 16px;
+  letter-spacing: -0.03em;
+}
+#cCount,
+#cNote {
+  font: 10.5px/1.45 var(--font-mono);
+  color: var(--text-2);
+}
+#cNote {
+  min-height: 3em;
+}
+#conductor button,
+#conductor input:not([hidden]),
+#conductor select {
+  font: 12px var(--font-ui);
+  height: 32px;
+  padding: 0 8px;
+  min-width: 0;
+}
+.patch-actions input,
+.patch-actions select {
+  flex: 1;
+  width: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+#cBoard {
+  position: relative;
+  align-items: stretch;
+  background: radial-gradient(#292929 0.85px, transparent 1px) center/12px 12px;
+  border-block: 1px solid var(--line);
+  padding: 8px 0;
+  isolation: isolate;
+  user-select: none;
+}
+#cBoard svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke-width: 2;
+  z-index: 1;
+}
+#cOut,
+#cIn {
+  display: grid;
+  grid-template-rows: repeat(6, 32px);
+  gap: 4px;
+  width: 37%;
+  max-width: 105px;
+}
+#cOut button:nth-child(2) {
+  grid-row: 3;
+}
+#cOut button:nth-child(3) {
+  grid-row: 5;
+}
+#cOut button:nth-child(4) {
+  grid-row: 6;
+}
+#cBoard button {
+  position: relative;
+  background: #151515;
+  color: #eee;
+  border: 1px solid #353535;
+  border-radius: 4px;
+  text-align: left;
+  white-space: nowrap;
+}
+#cBoard #cOut button {
+  touch-action: none;
+  cursor: grab;
+  padding: 0 17px 0 5px;
+}
+#cBoard #cIn button {
+  text-align: right;
+  padding: 0 5px 0 17px;
+}
+#cBoard button::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  background: var(--port);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+#cBoard #cIn button::after {
+  left: 5px;
+  right: auto;
+}
+#cBoard button:hover,
+#cBoard button[aria-pressed='true'] {
+  border-color: var(--port);
+  background: #252525;
+}
+#cBoard button[data-dim='true'] {
+  opacity: 0.4;
+}
+#cityPanel label[hidden] {
+  display: none;
+}
+@media (max-width: 380px) {
+  #cBoard button {
+    font-size: 11px;
+  }
+}

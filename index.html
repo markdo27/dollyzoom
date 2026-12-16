@@ -147,6 +147,28 @@
             <!-- Scene -->
             <fieldset data-tab="scene">
               <legend>Location</legend>
+              <button type="button" id="citySet" aria-expanded="false" aria-controls="cityPanel">Phố Nhìn Lại · 64 beats</button>
+              <div id="cityPanel" hidden>
+                <output id="cityStatus"></output>
+                <div id="conductor"></div>
+                <label class="field">Jump to cue
+                  <select id="cityCue">
+                    <option value="">Choose a shot</option>
+                    <option value="0">01 · Street</option>
+                    <option value="22">02 · Witness</option>
+                    <option value="35">03 · Ai đang nhìn?</option>
+                    <option value="52">04 · Decay</option>
+                    <option value="57">05 · Return</option>
+                  </select>
+                </label>
+                <label class="field">Memory <output id="lagValue">0.5 beat</output>
+                  <input type="range" id="cityLag" min="0" max="1" value="0.5" step="0.125" />
+                </label>
+                <div class="field-row"><button type="button" id="cityCut">Blink cut</button><button type="button" id="cityClean">Clean</button></div>
+                <label class="check"><input type="checkbox" id="armEye" /> Arm next tracked blink</label>
+                <div class="field-row"><a target="_blank" rel="noopener" id="decayFeed">001 Decay ↗</a><a target="_blank" rel="noopener" id="eyeFeed">002 Eye ↗</a></div>
+                <small>Open a source alongside this window and select Send output to 003. Keep both windows visible.</small>
+              </div>
               <label class="field">Set
                 <select id="scene"></select>
               </label>
